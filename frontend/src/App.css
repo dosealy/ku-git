@@ -2032,6 +2032,7 @@ input {
     border: 1px solid var(--border);
     border-radius: var(--radius);
     min-height: 80px;
+    max-height: 240px;
 }
 
 .commit-dialog-file-row {
