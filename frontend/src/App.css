@@ -246,6 +246,34 @@
     background: var(--surface-muted);
 }
 
+/* 语言切换 pill：固定在菜单栏最右侧，常驻可见 */
+.menu-bar .lang-switcher {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    align-self: center;
+}
+
+.menu-bar .lang-switcher .lang-option {
+    padding: 0.12rem 0.55rem;
+    font-size: 0.72rem;
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-muted);
+}
+
+.menu-bar .lang-switcher .lang-option:hover {
+    background: var(--surface-muted);
+    color: var(--text);
+}
+
+.menu-bar .lang-switcher .lang-option.active {
+    background: var(--brand-soft);
+    border-color: var(--brand);
+    color: var(--brand-text);
+}
+
 .menu-dropdown {
     position: absolute;
     left: 0;

@@ -9,7 +9,6 @@ import {
 } from '../../../wailsjs/go/service/RepoService';
 import {updater} from '../../../wailsjs/go/models';
 import {formatError} from '../../i18n/formatError';
-import {LanguageSwitcher} from '../Settings/LanguageSwitcher';
 
 type Phase =
     | {kind: 'idle'}
@@ -94,21 +93,6 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
         setPhase({kind: 'up-to-date', current: phase.current, latest: phase.info.version});
     };
 
-    // The settings block at the bottom is always visible so the
-    // language switcher is reachable from any phase.
-    const settingsBlock = (
-        <div className="settings-block">
-            <h3 className="settings-heading">{t('settings.title')}</h3>
-            <div className="settings-row">
-                <div>
-                    <div className="settings-label">{t('settings.language')}</div>
-                    <div className="settings-desc">{t('settings.languageDesc')}</div>
-                </div>
-                <LanguageSwitcher/>
-            </div>
-        </div>
-    );
-
     if (phase.kind === 'idle') {
         return (
             <div className="update-panel">
@@ -117,7 +101,6 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
                     <span className="update-value">v{current || 'dev'}</span>
                 </div>
                 <button onClick={check}>{t('update.available')}</button>
-                {settingsBlock}
             </div>
         );
     }
@@ -129,7 +112,6 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
                     <span className="update-value">v{current || 'dev'}</span>
                 </div>
                 <p className="update-status">{t('update.checking')}</p>
-                {settingsBlock}
             </div>
         );
     }
@@ -143,7 +125,6 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
                 <p className="update-status update-status-ok">
                     {t('update.upToDate')}（v{phase.latest}）
                 </p>
-                {settingsBlock}
             </div>
         );
     }
@@ -166,7 +147,6 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
                     </button>
                     <button onClick={skip}>{t('update.later')}</button>
                 </div>
-                {settingsBlock}
             </div>
         );
     }
@@ -215,7 +195,6 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
             <div className="update-actions">
                 <button onClick={check}>{t('common.retry')}</button>
             </div>
-            {settingsBlock}
         </div>
     );
 }

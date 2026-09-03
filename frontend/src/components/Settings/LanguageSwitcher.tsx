@@ -1,4 +1,4 @@
-// LanguageSwitcher — inline pill switcher used in the settings panel.
+// LanguageSwitcher — inline pill switcher docked at the right end of the menu bar.
 // Writes to localStorage via setLanguage() and i18n.changeLanguage
 // fires a re-render across the whole app.
 

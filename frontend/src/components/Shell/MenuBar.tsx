@@ -17,6 +17,7 @@ import {CloneDialog} from './CloneDialog';
 import {CredentialsDialog} from './CredentialsDialog';
 import {GitignoreDialog} from '../StagePanel/GitignoreDialog';
 import {MergeToolDialog} from './MergeToolDialog';
+import {LanguageSwitcher} from '../Settings/LanguageSwitcher';
 
 interface MenuItem {
     label: string;
@@ -238,6 +239,7 @@ export function MenuBar({gitVersion}: {gitVersion: string}) {
                     )}
                 </div>
             ))}
+            <LanguageSwitcher />
             {showAbout && <AboutModal gitVersion={gitVersion} onClose={() => setShowAbout(false)} />}
             {addingRemote && (
                 <AddRemoteDialog

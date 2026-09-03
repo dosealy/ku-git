@@ -84,9 +84,6 @@
     }
   },
   "settings": {
-    "title": "Settings",
-    "language": "Language",
-    "languageDesc": "UI language. Takes effect immediately.",
     "theme": "Theme",
     "themeDesc": "Light / Dark / Follow system.",
     "telemetry": "Anonymous usage stats",
