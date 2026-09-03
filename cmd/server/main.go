@@ -1,0 +1,1188 @@
+// fast-git publish server: serves release metadata + accepts heartbeats.
+//
+// Endpoints (all under /, no auth — these are public by design):
+//
+//	GET  /updates/latest?os=&arch=&current=
+//	GET  /updates/download/{version}/fast-git-setup-{ver}.exe
+//	GET  /changelog?limit=
+//	POST /heartbeat                  (body: {instanceId, os, arch, version})
+//	GET  /stats                      (counters: online, dau, totalInstances, totalLaunches)
+//	GET  /health                     (200 OK, used by Docker healthcheck)
+//	GET  /                          human-facing landing page (lang negotiated)
+//	GET  /zh-CN/                    landing page in Chinese (explicit URL)
+//	GET  /en-US/                    landing page in English  (explicit URL)
+//	GET  /download/latest?os=&arch= 302 to /updates/download/{ver} (latest release)
+//
+// Storage: SQLite (modernc.org/sqlite, pure Go — no cgo). One file
+// (./data/fastgit.db) holds two tables: instances (one row per
+// instance_id) and heartbeats (append-only, used for DAU + online
+// count). Releases live in ./releases.json and are read on each
+// /updates/latest request so that hot-reloading metadata doesn't need a
+// server restart.
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"html/template"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+func main() {
+	addr := flag.String("addr", ":8080", "listen address")
+	dataDir := flag.String("data", "./data", "data directory (sqlite + uploads)")
+	releasesPath := flag.String("releases", "./releases.json", "releases.json path")
+	flag.Parse()
+
+	if err := os.MkdirAll(*dataDir, 0o755); err != nil {
+		log.Fatalf("mkdir data: %v", err)
+	}
+	db, err := openDB(filepath.Join(*dataDir, "fastgit.db"))
+	if err != nil {
+		log.Fatalf("open db: %v", err)
+	}
+	defer db.Close()
+
+	releases := newReleaseStore(*releasesPath, filepath.Join(*dataDir, "uploads"))
+	if err := releases.load(); err != nil {
+		log.Printf("warning: releases load failed: %v (serving empty)", err)
+	}
+
+	srv := &server{db: db, releases: releases}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", srv.handleHealth)
+	mux.HandleFunc("GET /stats", srv.handleStats)
+	mux.HandleFunc("GET /changelog", srv.handleChangelog)
+	mux.HandleFunc("POST /heartbeat", srv.handleHeartbeat)
+	mux.HandleFunc("GET /updates/latest", srv.handleUpdateLatest)
+	mux.HandleFunc("GET /updates/download/{ver}", srv.handleUpdateDownload)
+	mux.HandleFunc("GET /download/latest", srv.handleDownloadLatestRedirect)
+	// i18n routes. /zh-CN/ and /en-US/ render the landing page in a
+	// specific language (set the lang cookie too, so subsequent
+	// visits to "/" remember the choice). The bare "/" path does
+	// content negotiation: it picks a language from cookie /
+	// ?lang= / Accept-Language and either renders the page
+	// directly (IsRoot) or 302s to /zh-CN/ or /en-US/ so the URL
+	// stays shareable.
+	mux.HandleFunc("GET /zh-CN/", srv.handleLandingZh)
+	mux.HandleFunc("GET /en-US/", srv.handleLandingEn)
+	mux.HandleFunc("GET /{$}", srv.handleLandingRoot)
+
+	handler := logMiddleware(mux)
+	log.Printf("fast-git publish server listening on %s (releases=%s, data=%s)", *addr, *releasesPath, *dataDir)
+	if err := http.ListenAndServe(*addr, handler); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func logMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		next.ServeHTTP(w, r)
+		log.Printf("%s %s %s", r.Method, r.URL.Path, time.Since(start))
+	})
+}
+
+// -----------------------------------------------------------------------------
+// DB
+// -----------------------------------------------------------------------------
+
+func openDB(path string) (*sql.DB, error) {
+	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)", path)
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Ping(); err != nil {
+		return nil, err
+	}
+	_, err = db.Exec(`
+		CREATE TABLE IF NOT EXISTS instances (
+			instance_id TEXT PRIMARY KEY,
+			first_seen  INTEGER NOT NULL,
+			last_seen   INTEGER NOT NULL,
+			last_version TEXT NOT NULL DEFAULT '',
+			last_os     TEXT NOT NULL DEFAULT '',
+			last_arch   TEXT NOT NULL DEFAULT ''
+		);
+		CREATE TABLE IF NOT EXISTS heartbeats (
+			instance_id TEXT NOT NULL,
+			ts         INTEGER NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_heartbeats_ts ON heartbeats(ts);
+		CREATE INDEX IF NOT EXISTS idx_heartbeats_inst ON heartbeats(instance_id, ts);
+	`)
+	if err != nil {
+		return nil, err
+	}
+	return db, nil
+}
+
+type server struct {
+	db        *sql.DB
+	releases  *releaseStore
+	uploadDir string
+}
+
+// -----------------------------------------------------------------------------
+// Handlers
+// -----------------------------------------------------------------------------
+
+func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "ts": time.Now().Unix()})
+}
+
+type statsResponse struct {
+	Online          int   `json:"online"`
+	DAU             int   `json:"dau"`              // 过去 24h 独立 instance
+	WAU             int   `json:"wau"`              // 过去 7d
+	TotalInstances  int   `json:"totalInstances"`   // 累计去重
+	TotalLaunches   int   `json:"totalLaunches"`    // 累计启动次数（每个心跳记一次）
+	LastHeartbeatTs int64 `json:"lastHeartbeatTs"`
+}
+
+func (s *server) handleStats(w http.ResponseWriter, r *http.Request) {
+	now := time.Now().Unix()
+	onlineCutoff := now - 120
+	dauCutoff := now - int64(24*time.Hour/time.Second)
+	wauCutoff := now - int64(7*24*time.Hour/time.Second)
+
+	out := statsResponse{}
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM instances WHERE last_seen >= ?`, onlineCutoff).Scan(&out.Online); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(DISTINCT instance_id) FROM heartbeats WHERE ts >= ?`, dauCutoff).Scan(&out.DAU); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(DISTINCT instance_id) FROM heartbeats WHERE ts >= ?`, wauCutoff).Scan(&out.WAU); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM instances`).Scan(&out.TotalInstances); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM heartbeats`).Scan(&out.TotalLaunches); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.db.QueryRow(`SELECT COALESCE(MAX(ts), 0) FROM heartbeats`).Scan(&out.LastHeartbeatTs); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+type heartbeatBody struct {
+	InstanceID string `json:"instanceId"`
+	OS         string `json:"os"`
+	Arch       string `json:"arch"`
+	Version    string `json:"version"`
+}
+
+func (s *server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
+	var b heartbeatBody
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4*1024)).Decode(&b); err != nil {
+		writeErrorStatus(w, http.StatusBadRequest, "bad json")
+		return
+	}
+	if b.InstanceID == "" || len(b.InstanceID) < 16 {
+		writeErrorStatus(w, http.StatusBadRequest, "invalid instanceId")
+		return
+	}
+	now := time.Now().Unix()
+
+	// Single-statement upsert keeps heartbeat ingestion atomic and
+	// avoids race conditions between two close-spaced heartbeats from
+	// the same instance landing on separate worker goroutines.
+	if _, err := s.db.Exec(`
+		INSERT INTO instances(instance_id, first_seen, last_seen, last_version, last_os, last_arch)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(instance_id) DO UPDATE SET
+			last_seen = excluded.last_seen,
+			last_version = excluded.last_version,
+			last_os = excluded.last_os,
+			last_arch = excluded.last_arch
+	`, b.InstanceID, now, now, b.Version, b.OS, b.Arch); err != nil {
+		writeError(w, err)
+		return
+	}
+	if _, err := s.db.Exec(`INSERT INTO heartbeats(instance_id, ts) VALUES (?, ?)`, b.InstanceID, now); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *server) handleUpdateLatest(w http.ResponseWriter, r *http.Request) {
+	channel := r.URL.Query().Get("channel")
+	if channel == "" {
+		channel = "stable"
+	}
+	osName := r.URL.Query().Get("os")
+	if osName == "" {
+		osName = "windows"
+	}
+	arch := r.URL.Query().Get("arch")
+	if arch == "" {
+		arch = "amd64"
+	}
+	_ = channel
+
+	rel, ok := s.releases.latest()
+	if !ok {
+		// 204 No Content signals "no release metadata" — the client
+		// treats it as "up to date" without nagging the user.
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeJSON(w, http.StatusOK, rel.toInfo(s.releases, osName, arch))
+}
+
+func (s *server) handleUpdateDownload(w http.ResponseWriter, r *http.Request) {
+	ver := r.PathValue("ver")
+	rel, ok := s.releases.byVersion(ver)
+	if !ok {
+		writeErrorStatus(w, http.StatusNotFound, "unknown version")
+		return
+	}
+	// Pick the asset that matches the request's os+arch query. The
+	// self-update API uses OS-fallback matching (an arm64 client
+	// still gets an amd64 build when arm64 hasn't been published
+	// yet) so that updating is never blocked by missing builds.
+	osName := r.URL.Query().Get("os")
+	arch := r.URL.Query().Get("arch")
+	asset := s.releases.pickAsset(rel, osName, arch)
+	if asset == nil {
+		writeErrorStatus(w, http.StatusNotFound, "no asset for "+osName+"/"+arch)
+		return
+	}
+	if asset.LocalPath == "" {
+		writeErrorStatus(w, http.StatusNotFound, "no local artifact for "+asset.OS+"/"+asset.Arch)
+		return
+	}
+	f, err := os.Open(asset.LocalPath)
+	if err != nil {
+		writeErrorStatus(w, http.StatusNotFound, "file missing on server")
+		return
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", strconv.FormatInt(fi.Size(), 10))
+	w.Header().Set("ETag", `"`+asset.Sha256+`"`)
+	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
+}
+
+type changelogEntry struct {
+	Version   string `json:"version"`
+	Notes     string `json:"notes"`
+	ReleasedAt string `json:"releasedAt"`
+}
+
+func (s *server) handleChangelog(w http.ResponseWriter, r *http.Request) {
+	limit := 10
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 50 {
+			limit = n
+		}
+	}
+	rels := s.releases.all()
+	if len(rels) > limit {
+		rels = rels[:limit]
+	}
+	out := make([]changelogEntry, 0, len(rels))
+	for _, r := range rels {
+		out = append(out, changelogEntry{
+			Version: r.Version,
+			Notes: r.ReleaseNotes,
+			ReleasedAt: r.ReleasedAt,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// -----------------------------------------------------------------------------
+// Releases
+// -----------------------------------------------------------------------------
+
+type release struct {
+	Version      string   `json:"version"`
+	// Assets contains one entry per (os, arch) the release ships for.
+	// The client picks the one matching its current GOOS/GOARCH and
+	// uses that entry's URL/sha256/size. Keeping the matrix explicit
+	// (instead of guessing the filename) means we can later add
+	// portable .zip + .dmg without a wire-format break.
+	Assets      []releaseAsset `json:"assets"`
+	ReleaseNotes string `json:"releaseNotes"`
+	Mandatory    bool   `json:"mandatory"`
+	// LocalPath is filled in by load() when an artifact is present in
+	// the uploads dir. If empty for a particular asset, that asset's
+	// download endpoint 404s.
+	LocalPath string `json:"-"`
+	ReleasedAt string `json:"releasedAt"`
+}
+
+type releaseAsset struct {
+	OS     string `json:"os"`
+	Arch   string `json:"arch"`
+	URL    string `json:"url"`
+	Sha256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+	// LocalPath is filled in by load() when an artifact with the
+	// matching name is present in the uploads dir. If empty, the
+	// download endpoint 404s for this asset.
+	LocalPath string `json:"-"`
+}
+
+type releaseInfoDTO struct {
+	Version      string         `json:"version"`
+	URL          string         `json:"url"`
+	Sha256       string         `json:"sha256"`
+	ReleaseNotes string         `json:"releaseNotes"`
+	Mandatory    bool           `json:"mandatory"`
+	Size         int64          `json:"size"`
+	Asset        *releaseAsset  `json:"asset,omitempty"`
+}
+
+// toInfo picks the asset matching (os,arch) and falls back to the
+// first asset if none match. Returns a DTO the client can consume
+// directly; URL/Sha256 are populated from the chosen asset.
+//
+// Size + LocalPath are re-stated on each call (via the embedded
+// store pointer) so a freshly-staged upload (or a deletion) is
+// reflected without a server restart.
+func (r release) toInfo(store *releaseStore, osName, arch string) releaseInfoDTO {
+	out := releaseInfoDTO{
+		Version:      r.Version,
+		ReleaseNotes: r.ReleaseNotes,
+		Mandatory:    r.Mandatory,
+	}
+	if chosen := store.pickAssetWithOSFallback(r, osName, arch); chosen != nil {
+		out.URL = chosen.URL
+		out.Sha256 = chosen.Sha256
+		out.Size = chosen.Size
+		c := *chosen
+		out.Asset = &c
+	}
+	return out
+}
+
+type releaseStore struct {
+	mu        sync.RWMutex
+	path      string
+	releases  []release
+	uploadsDir string
+}
+
+func newReleaseStore(path, uploadsDir string) *releaseStore {
+	return &releaseStore{path: path, uploadsDir: uploadsDir}
+}
+
+func (s *releaseStore) load() error {
+	if err := os.MkdirAll(s.uploadsDir, 0o755); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(s.path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			// First run: no releases.json yet. That's fine — we just
+			// hold an empty list and the client treats it as "no
+			// update available".
+			s.mu.Lock()
+			s.releases = nil
+			s.mu.Unlock()
+			return nil
+		}
+		return err
+	}
+	var wrapper struct {
+		Stable []release `json:"stable"`
+	}
+	if err := json.Unmarshal(data, &wrapper); err != nil {
+		return err
+	}
+	// Fill in LocalPath for each asset, derive URL from version if the
+	// publisher didn't set one, and compute size at load time so the
+	// /updates/latest DTO is correct without an extra stat.
+	for i := range wrapper.Stable {
+		rel := &wrapper.Stable[i]
+		for j := range rel.Assets {
+			a := &rel.Assets[j]
+			if a.URL == "" {
+				a.URL = fmt.Sprintf("/updates/download/%s?os=%s&arch=%s", rel.Version, a.OS, a.Arch)
+			}
+			candidate := filepath.Join(s.uploadsDir, fmt.Sprintf("fast-git-%s-%s-%s%s", "setup", rel.Version, a.OS, a.ArchExt(a.OS)))
+			if fi, err := os.Stat(candidate); err == nil {
+				a.LocalPath = candidate
+				if a.Size == 0 {
+					a.Size = fi.Size()
+				}
+			}
+		}
+	}
+	s.mu.Lock()
+	s.releases = wrapper.Stable
+	s.mu.Unlock()
+	return nil
+}
+
+// ArchExt returns the file extension for a given GOOS artifact
+// (e.g. ".exe" for windows, "" for linux). Centralized so future
+// platforms (darwin -> .dmg) only need one edit.
+func (a releaseAsset) ArchExt(goos string) string {
+	switch strings.ToLower(goos) {
+	case "windows":
+		return ".exe"
+	case "darwin":
+		return ".dmg"
+	default:
+		return ""
+	}
+}
+
+// pickAsset mirrors toInfo's matching rules. The returned pointer is a
+// copy so callers can't mutate the store.
+//
+// We re-stat the LocalPath on every call so that dropping a new
+// installer into the uploads dir after server start is picked up
+// immediately (the load() cache would otherwise require a restart).
+// If the asset has no LocalPath (server started before the file
+// was uploaded), we also try to locate it on disk using the
+// canonical filename convention.
+//
+// The matching strategy has two layers:
+//   * pickAssetStrict  — used by the public download button. Returns
+//                        nil on no (os, arch) match so the user gets
+//                        a 404 instead of a mismatched installer.
+//   * pickAssetWithOSFallback — used by the self-update API. If no
+//                        (os, arch) match is found, falls back to
+//                        the first asset sharing the same OS so an
+//                        arm64 client still gets an amd64 build
+//                        rather than no update at all.
+func (s *releaseStore) pickAsset(r release, osName, arch string) *releaseAsset {
+	return s.pickAssetWithOSFallback(r, osName, arch)
+}
+
+func (s *releaseStore) pickAssetStrict(r release, osName, arch string) *releaseAsset {
+	if len(r.Assets) == 0 {
+		return nil
+	}
+	for _, a := range r.Assets {
+		if strings.EqualFold(a.OS, osName) && strings.EqualFold(a.Arch, arch) {
+			return s.refreshAsset(&a, r.Version)
+		}
+	}
+	return nil
+}
+
+func (s *releaseStore) pickAssetWithOSFallback(r release, osName, arch string) *releaseAsset {
+	if a := s.pickAssetStrict(r, osName, arch); a != nil {
+		return a
+	}
+	if len(r.Assets) == 0 {
+		return nil
+	}
+	for _, a := range r.Assets {
+		if strings.EqualFold(a.OS, osName) {
+			return s.refreshAsset(&a, r.Version)
+		}
+	}
+	return nil
+}
+
+// refreshAsset populates LocalPath + Size from disk, mutating the
+// passed-in pointer. Returns the same pointer for chainable use.
+func (s *releaseStore) refreshAsset(a *releaseAsset, version string) *releaseAsset {
+	if a.LocalPath == "" {
+		if path, ok := s.locateByName(version, a.OS, a.Arch); ok {
+			a.LocalPath = path
+		}
+	}
+	if a.LocalPath != "" {
+		if fi, err := os.Stat(a.LocalPath); err == nil {
+			if fi.Size() != a.Size {
+				a.Size = fi.Size()
+			}
+		} else {
+			// File deleted out from under us — degrade gracefully.
+			a.LocalPath = ""
+		}
+	}
+	return a
+}
+
+// locateByName looks for fast-git-setup-{ver}-{os}-{arch}{ext} in
+// the uploads dir. Used as a runtime fallback for assets whose
+// LocalPath wasn't filled in at startup (i.e. the publisher dropped
+// the file in after the server was already running).
+func (s *releaseStore) locateByName(ver, osName, arch string) (string, bool) {
+	ext := ".exe"
+	switch strings.ToLower(osName) {
+	case "darwin":
+		ext = ".dmg"
+	}
+	candidate := filepath.Join(s.uploadsDir, fmt.Sprintf("fast-git-setup-%s-%s-%s%s", ver, osName, arch, ext))
+	if _, err := os.Stat(candidate); err != nil {
+		return "", false
+	}
+	return candidate, true
+}
+
+func (s *releaseStore) all() []release {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]release, len(s.releases))
+	copy(out, s.releases)
+	return out
+}
+
+func (s *releaseStore) latest() (release, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if len(s.releases) == 0 {
+		return release{}, false
+	}
+	return s.releases[0], true
+}
+
+func (s *releaseStore) byVersion(v string) (release, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, r := range s.releases {
+		if r.Version == v {
+			return r, true
+		}
+	}
+	return release{}, false
+}
+
+// -----------------------------------------------------------------------------
+// helpers
+// -----------------------------------------------------------------------------
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func writeError(w http.ResponseWriter, err error) {
+	writeErrorStatus(w, http.StatusInternalServerError, err.Error())
+}
+
+func writeErrorStatus(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]any{"error": msg})
+}
+
+// -----------------------------------------------------------------------------
+// i18n: tiny key-based translation table for the landing page.
+// -----------------------------------------------------------------------------
+
+// supportedLang lists the language codes we render the landing page
+// in. Order matters: pickSupportedLang walks the user's Accept-
+// Language header against this list in order, so earlier entries
+// win ties. Keep `default` last — it's the fallback for clients
+// that send no Accept-Language at all.
+var supportedLang = []string{"zh-CN", "en-US"}
+
+// lang is the parsed/normalised language for one request. We use a
+// small struct (not a bare string) so handlers don't accidentally
+// compare against "zh" or "en" instead of the full BCP-47 tag.
+type lang struct {
+	Code   string // "zh-CN" | "en-US"
+	T      translations
+	IsRoot bool // true when URL is exactly "/" — used by lang switcher
+}
+
+// translations is a flat key→text map. Keys are dotted paths
+// (e.g. "hero.title", "tile.unavailable") to keep them readable
+// in the template. Add new keys here when you need a new string.
+type translations map[string]string
+
+var i18n = map[string]translations{
+	"zh-CN": {
+		"meta.title":         "fast-git · 轻量级 Git 桌面客户端",
+		"meta.description":   "fast-git —— 更快、更轻、更顺手的 Git 客户端。下载最新版本、查看更新日志。",
+		"nav.download":       "下载",
+		"nav.changelog":      "更新日志",
+		"nav.github":         "GitHub",
+		"nav.lang.zh":        "中",
+		"nav.lang.en":        "En",
+		"hero.title":         "更快、更轻、更顺手的 Git 客户端",
+		"hero.version":       "最新版本",
+		"hero.released":      "发布于",
+		"hero.cta.download":  "下载 fast-git v",
+		"hero.cta.source":    "查看源码",
+		"hero.empty.title":   "暂无发行版",
+		"hero.empty.body":    "服务端还没有发布任何版本。请稍后再来。",
+		"section.download":   "平台下载",
+		"section.changelog":  "更新日志",
+		"tile.unavailable":   "暂未提供",
+		"tile.coming":        "敬请期待",
+		"tile.download":      "下载 .",
+		"changelog.mandatory": "必装",
+		"footer.suffix":      "本页面随每次 /updates/latest 请求实时渲染",
+		"footer.health":      "服务状态",
+		"footer.stats":       "统计",
+		// Platform labels keyed by (os,arch)
+		"plat.windows-amd64": "Windows 10/11",
+		"plat.windows-arm64": "Windows on ARM",
+		"plat.macos-amd64":   "macOS (Intel)",
+		"plat.macos-arm64":   "macOS (Apple Silicon)",
+		"plat.linux-amd64":   "Linux x86_64",
+	},
+	"en-US": {
+		"meta.title":         "fast-git · a lightweight Git desktop client",
+		"meta.description":   "fast-git — a faster, lighter, friendlier Git client. Download the latest release or browse the changelog.",
+		"nav.download":       "Download",
+		"nav.changelog":      "Changelog",
+		"nav.github":         "GitHub",
+		"nav.lang.zh":        "中",
+		"nav.lang.en":        "En",
+		"hero.title":         "A faster, lighter, friendlier Git client",
+		"hero.version":       "Latest version",
+		"hero.released":      "Released",
+		"hero.cta.download":  "Download fast-git v",
+		"hero.cta.source":    "View source",
+		"hero.empty.title":   "No releases yet",
+		"hero.empty.body":    "The server hasn't published any releases. Check back soon.",
+		"section.download":   "Download for your platform",
+		"section.changelog":  "Changelog",
+		"tile.unavailable":   "Not built",
+		"tile.coming":        "Coming soon",
+		"tile.download":      "Download .",
+		"changelog.mandatory": "Required",
+		"footer.suffix":      "Re-rendered on every request — no cache.",
+		"footer.health":      "Service status",
+		"footer.stats":       "Stats",
+		"plat.windows-amd64": "Windows 10/11",
+		"plat.windows-arm64": "Windows on ARM",
+		"plat.macos-amd64":   "macOS (Intel)",
+		"plat.macos-arm64":   "macOS (Apple Silicon)",
+		"plat.linux-amd64":   "Linux x86_64",
+	},
+}
+
+// t fetches a translation by key. Missing keys fall back to the
+// en-US table so we never render the raw "key.path" to the user.
+// If even the English fallback is missing (developer typo), we
+// return the key itself in brackets — visible enough to notice,
+// ugly enough to fix.
+func (l lang) t(key string) string {
+	if v, ok := l.T[key]; ok {
+		return v
+	}
+	if en, ok := i18n["en-US"]; ok {
+		if v, ok := en[key]; ok {
+			return v
+		}
+	}
+	return "[" + key + "]"
+}
+
+// platformLabel looks up the human label for an (os, arch) pair in
+// the current language. Falls back to "OS · ARCH" if the key is
+// missing (e.g. a new platform added to supportedPlatforms before
+// its translation was filled in).
+func (l lang) platformLabel(osName, arch string) string {
+	key := "plat." + osName + "-" + arch
+	if v, ok := l.T[key]; ok {
+		return v
+	}
+	return osName + " " + arch
+}
+
+// pickLangFromHeader walks the request's Accept-Language header
+// (RFC 7231 quality-weighted list) and returns the best match
+// against supportedLang. Empty header → default ("zh-CN" for
+// now; the landing page is primarily aimed at Chinese-speaking
+// developers since the desktop client is).
+func pickLangFromHeader(accept string) string {
+	if accept == "" {
+		return "zh-CN"
+	}
+	// Parse "zh-CN,zh;q=0.9,en;q=0.8" into [(zh-CN, 1.0), (zh, 0.9), (en, 0.8)].
+	type cand struct {
+		tag  string
+		qual float64
+	}
+	var cands []cand
+	for _, part := range strings.Split(accept, ",") {
+		tag, q := part, 1.0
+		if i := strings.Index(part, ";q="); i >= 0 {
+			tag = strings.TrimSpace(part[:i])
+			if f, err := strconv.ParseFloat(part[i+3:], 64); err == nil {
+				q = f
+			}
+		} else {
+			tag = strings.TrimSpace(tag)
+		}
+		if tag == "" || tag == "*" {
+			continue
+		}
+		cands = append(cands, cand{tag, q})
+	}
+	// Score every (header, supported) pair: full tag match scores
+	// 1.0, primary-subtag match (header "zh" vs supported "zh-CN")
+	// scores 0.5, otherwise 0. Multiply by the header's q-value.
+	best, bestScore := "zh-CN", -1.0
+	for _, c := range cands {
+		for _, sup := range supportedLang {
+			var s float64
+			switch {
+			case strings.EqualFold(c.tag, sup):
+				s = 1.0
+			case strings.EqualFold(strings.SplitN(c.tag, "-", 2)[0], strings.SplitN(sup, "-", 2)[0]):
+				s = 0.5
+			}
+			if score := s * c.qual; score > bestScore {
+				bestScore, best = score, sup
+			}
+		}
+	}
+	return best
+}
+
+// resolveLang figures out the language for this request. Precedence:
+//   1. URL path prefix /zh-CN/ or /en-US/  (explicit, shareable)
+//   2. ?lang= query string                  (used by the lang switcher)
+//   3. Cookie "lang"                        (remembers user's choice)
+//   4. Accept-Language header               (browser default)
+//   5. Hard fallback "zh-CN"
+//
+// isRoot is true when the URL was exactly "/" so the lang switcher
+// can render links that point to the bare path.
+func resolveLang(r *http.Request, pathLang string) (lang, bool) {
+	var code string
+	switch {
+	case pathLang != "":
+		code = pathLang
+	case r.URL.Query().Get("lang") != "":
+		code = r.URL.Query().Get("lang")
+	case cookieLang(r) != "":
+		code = cookieLang(r)
+	default:
+		code = pickLangFromHeader(r.Header.Get("Accept-Language"))
+	}
+	t, ok := i18n[code]
+	if !ok {
+		code = "zh-CN"
+		t = i18n[code]
+	}
+	return lang{Code: code, T: t, IsRoot: pathLang == ""}, pathLang == ""
+}
+
+func cookieLang(r *http.Request) string {
+	if c, err := r.Cookie("lang"); err == nil {
+		if _, ok := i18n[c.Value]; ok {
+			return c.Value
+		}
+	}
+	return ""
+}
+
+func setLangCookie(w http.ResponseWriter, code string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "lang",
+		Value:    code,
+		Path:     "/",
+		MaxAge:   365 * 24 * 60 * 60,
+		HttpOnly: false,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// -----------------------------------------------------------------------------
+// Landing page + /download/latest
+// -----------------------------------------------------------------------------
+
+// landingTmpl is a small set of templates rendered for the public
+// download page. The styles are inlined so the page is usable in
+// offline / captive-portal scenarios where external CDNs are blocked.
+//
+// Why html/template (not a raw string): every interpolated value
+// ({{.Version}}, {{.Notes}}) goes through the auto-escaped path, so
+// release notes that contain a stray < or > can't inject HTML.
+//
+// i18n: every user-visible string goes through {{.Lang.t "key"}} so
+// the same template renders Chinese or English based on the
+// resolved language. lang is a method on a value type so we can
+// also call {{.Lang.platformLabel "windows" "amd64"}} for the
+// per-platform tile headings.
+var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
+	"t": func(l lang, key string) string { return l.t(key) },
+	"plat": func(l lang, osName, arch string) string { return l.platformLabel(osName, arch) },
+}).Parse(`<!doctype html>
+<html lang="{{.Lang.Code}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{t .Lang "meta.title"}}</title>
+<meta name="description" content="{{t .Lang "meta.description"}}">
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#0d1117; --muted:#57606a; --accent:#0969da; --card:#f6f8fa; --border:#d0d7de; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --card:#161b22; --border:#30363d; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 16px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 48px 24px; }
+  header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:48px; }
+  .brand { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand .dot { color: var(--accent); }
+  nav { display:flex; align-items:center; gap:20px; }
+  nav a { color: var(--muted); text-decoration:none; font-size: 14px; }
+  nav a:hover { color: var(--accent); }
+  .lang-switch { display:flex; gap:4px; padding: 4px; border:1px solid var(--border); border-radius: 6px; font-size: 12px; }
+  .lang-switch a { color: var(--muted); padding: 2px 8px; border-radius: 4px; }
+  .lang-switch a.active { background: var(--accent); color: #fff; }
+  .lang-switch a:hover:not(.active) { background: rgba(127,127,127,.08); }
+  .hero { background: var(--card); border:1px solid var(--border); border-radius: 12px; padding: 32px; margin-bottom: 32px; }
+  .hero h1 { margin:0 0 8px; font-size: 32px; line-height: 1.2; }
+  .ver { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+  .ver code { background: rgba(127,127,127,.12); padding: 2px 8px; border-radius: 4px; font-size: 13px; }
+  .notes { background: rgba(127,127,127,.06); border-left: 3px solid var(--accent); padding: 12px 16px; border-radius: 4px; margin: 16px 0; white-space: pre-wrap; font-size: 14px; }
+  .cta { display:inline-block; background: var(--accent); color: #fff; padding: 12px 24px; border-radius: 6px; text-decoration:none; font-weight: 600; margin-top: 8px; }
+  .cta:hover { opacity: 0.9; }
+  .cta.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); margin-left: 8px; }
+  h2 { margin: 48px 0 16px; font-size: 22px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .tile { background: var(--card); border:1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .tile h3 { margin: 0 0 4px; font-size: 15px; }
+  .tile .meta { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .tile a { display:inline-block; font-size: 13px; color: var(--accent); text-decoration: none; }
+  .tile a:hover { text-decoration: underline; }
+  .tile.disabled { opacity: 0.5; }
+  .tile.disabled a { pointer-events: none; }
+  .changelog-item { background: var(--card); border:1px solid var(--border); border-radius: 8px; padding: 16px 20px; margin-bottom: 12px; }
+  .changelog-item h3 { margin: 0 0 4px; font-size: 16px; }
+  .changelog-item .date { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .changelog-item pre { background: transparent; margin:0; white-space: pre-wrap; font-family: inherit; font-size: 14px; }
+  .badge { display: inline-block; background: rgba(9,105,218,.12); color: var(--accent); font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-left: 6px; vertical-align: middle; }
+  footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; text-align: center; }
+  footer a { color: var(--muted); }
+  .empty { text-align: center; padding: 64px 24px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">fast-git<span class="dot">.</span></div>
+    <nav>
+      <a href="#download">{{t .Lang "nav.download"}}</a>
+      <a href="#changelog">{{t .Lang "nav.changelog"}}</a>
+      <a href="https://github.com/yourname/fast-git" rel="noopener">{{t .Lang "nav.github"}}</a>
+      <span class="lang-switch">
+        <a href="{{.ZhHref}}"{{if eq .Lang.Code "zh-CN"}} class="active"{{end}}>{{t .Lang "nav.lang.zh"}}</a>
+        <a href="{{.EnHref}}"{{if eq .Lang.Code "en-US"}} class="active"{{end}}>{{t .Lang "nav.lang.en"}}</a>
+      </span>
+    </nav>
+  </header>
+
+  {{if .Latest}}
+  <section class="hero">
+    <h1>{{t .Lang "hero.title"}}</h1>
+    <div class="ver">{{t .Lang "hero.version"}} <code>v{{.Latest.Version}}</code> · {{t .Lang "hero.released"}} {{.Latest.ReleasedAtDisplay}}</div>
+    {{if .Latest.ReleaseNotes}}
+    <div class="notes">{{.Latest.ReleaseNotes}}</div>
+    {{end}}
+    <a class="cta" href="/download/latest">{{t .Lang "hero.cta.download"}}{{.Latest.Version}}</a>
+    {{if .Latest.HasSource}}
+    <a class="cta secondary" href="{{.Latest.SourceURL}}">{{t .Lang "hero.cta.source"}}</a>
+    {{end}}
+  </section>
+  {{else}}
+  <section class="hero empty">
+    <h1>{{t .Lang "hero.empty.title"}}</h1>
+    <p>{{t .Lang "hero.empty.body"}}</p>
+  </section>
+  {{end}}
+
+  <h2 id="download">{{t .Lang "section.download"}}</h2>
+  <div class="grid">
+    {{range .Platforms}}
+    <div class="tile {{if not .Available}}disabled{{end}}">
+      <h3>{{.Label}}{{if eq .Available false}}<span class="badge">{{t $.Lang "tile.unavailable"}}</span>{{end}}</h3>
+      <div class="meta">{{.OS}} · {{.Arch}}{{if gt .Size 0}} · {{.SizeDisplay}}{{end}}</div>
+      {{if .Available}}
+      <a href="{{.DownloadURL}}">{{t $.Lang "tile.download"}}{{.Ext}}</a>
+      {{else}}
+      <a>{{t $.Lang "tile.coming"}}</a>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+
+  {{if .Changelog}}
+  <h2 id="changelog">{{t .Lang "section.changelog"}}</h2>
+  {{range .Changelog}}
+  <div class="changelog-item">
+    <h3>v{{.Version}}{{if .Mandatory}}<span class="badge">{{t $.Lang "changelog.mandatory"}}</span>{{end}}</h3>
+    <div class="date">{{.ReleasedAtDisplay}}</div>
+    <pre>{{.ReleaseNotes}}</pre>
+  </div>
+  {{end}}
+  {{end}}
+
+  <footer>
+    <div>fast-git · <a href="/health">{{t .Lang "footer.health"}}</a> · <a href="/stats">{{t .Lang "footer.stats"}}</a></div>
+    <div style="margin-top:8px">{{t .Lang "footer.suffix"}}</div>
+  </footer>
+</div>
+</body>
+</html>
+`))
+
+// landingData is the struct the template consumes. All fields are
+// pre-formatted for display so the template stays free of logic.
+// Lang drives every user-visible string; ZhHref / EnHref are the
+// URLs the language switcher should link to (depends on whether
+// the current request is on the root URL "/" or under a lang prefix).
+type landingData struct {
+	Lang       lang
+	ZhHref     string
+	EnHref     string
+	Latest     *landingRelease
+	Platforms  []landingPlatform
+	Changelog  []landingRelease
+}
+
+type landingRelease struct {
+	Version             string
+	ReleaseNotes        string
+	ReleasedAt          string
+	ReleasedAtDisplay   string
+	Mandatory           bool
+	HasSource           bool
+	SourceURL           string
+}
+
+type landingPlatform struct {
+	Label        string
+	OS           string
+	Arch         string
+	Ext          string
+	Available    bool
+	Size         int64
+	SizeDisplay  string
+	DownloadURL  string
+}
+
+// supportedPlatforms enumerates the (os, arch) pairs the landing
+// page shows as download tiles. Add a row here when a new build
+// target is officially supported; the template iterates this list
+// and picks the matching asset from the latest release. The
+// human-readable label is looked up per-request via
+// lang.platformLabel(os,arch) so it can be translated.
+var supportedPlatforms = []struct {
+	OS, Arch, Ext string
+}{
+	{"windows", "amd64", "exe"},
+	{"windows", "arm64", "exe"},
+	{"macos", "amd64", "dmg"},
+	{"macos", "arm64", "dmg"},
+	{"linux", "amd64", "AppImage"},
+}
+
+// handleLandingRoot is the bare "/" route. It does content
+// negotiation: cookie → ?lang= → Accept-Language, then either
+// 302s to /zh-CN/ or /en-US/ (so the URL is shareable), or when
+// the user has already chosen a language via cookie, renders
+// directly. The lang switcher hrefs use IsRoot=true so the
+// switcher uses "/?lang=…" rather than a path prefix.
+func (s *server) handleLandingRoot(w http.ResponseWriter, r *http.Request) {
+	l, _ := resolveLang(r, "")
+	// If the user clicked ?lang= or already has a cookie,
+	// render in place. Otherwise redirect to a canonical URL.
+	if r.URL.Query().Get("lang") == "" && cookieLang(r) == "" {
+		http.Redirect(w, r, "/"+l.Code+"/", http.StatusFound)
+		return
+	}
+	setLangCookie(w, l.Code)
+	s.handleLanding(w, r, l)
+}
+
+// handleLandingZh / handleLandingEn are the explicit locale
+// routes. They set the lang cookie (so a return visit to "/"
+// keeps the user's choice) and render. Path-prefix URLs are
+// treated as IsRoot=false so the lang switcher can offer
+// cross-locale links that preserve the same anchor structure.
+func (s *server) handleLandingZh(w http.ResponseWriter, r *http.Request) {
+	l, _ := resolveLang(r, "zh-CN")
+	setLangCookie(w, l.Code)
+	s.handleLanding(w, r, l)
+}
+
+func (s *server) handleLandingEn(w http.ResponseWriter, r *http.Request) {
+	l, _ := resolveLang(r, "en-US")
+	setLangCookie(w, l.Code)
+	s.handleLanding(w, r, l)
+}
+
+// handleLanding renders the public download page in the given
+// language. The lang switcher hrefs and the platform labels are
+// both derived from the resolved language, so the same handler
+// serves every supported locale.
+func (s *server) handleLanding(w http.ResponseWriter, r *http.Request, l lang) {
+	rels := s.releases.all()
+	data := landingData{Lang: l}
+
+	// Lang switcher hrefs. When we're on the bare "/" URL the
+	// switcher links to "/?lang=…" (so it doesn't append a path
+	// prefix and doesn't create infinite /zh-CN/zh-CN chains).
+	// When we're already under a lang prefix the switcher links
+	// to the equivalent URL in the other locale.
+	if l.IsRoot {
+		data.ZhHref = "/?lang=zh-CN"
+		data.EnHref = "/?lang=en-US"
+	} else {
+		data.ZhHref = "/"
+		data.EnHref = "/"
+	}
+
+	// Build the latest release card.
+	if len(rels) > 0 {
+		latest := rels[0]
+		data.Latest = &landingRelease{
+			Version:           latest.Version,
+			ReleaseNotes:      latest.ReleaseNotes,
+			ReleasedAt:        latest.ReleasedAt,
+			ReleasedAtDisplay: formatReleaseDate(latest.ReleasedAt),
+			Mandatory:         latest.Mandatory,
+			HasSource:         false,
+		}
+	}
+
+	// Build the per-platform download tiles. Each platform is matched
+	// against the latest release's asset list using STRICT matching
+	// (os+arch must both match) so a missing platform shows as a
+	// greyed-out tile rather than silently downloading the wrong
+	// installer.
+	if len(rels) > 0 {
+		latest := rels[0]
+		for _, sp := range supportedPlatforms {
+			tile := landingPlatform{
+				Label: l.platformLabel(sp.OS, sp.Arch),
+				OS:    sp.OS,
+				Arch:  sp.Arch,
+				Ext:   sp.Ext,
+			}
+			asset := s.releases.pickAssetStrict(latest, sp.OS, sp.Arch)
+			if asset != nil && asset.LocalPath != "" {
+				tile.Available = true
+				tile.Size = asset.Size
+				tile.SizeDisplay = formatBytes(asset.Size)
+				tile.DownloadURL = fmt.Sprintf("/updates/download/%s?os=%s&arch=%s", latest.Version, asset.OS, asset.Arch)
+			}
+			data.Platforms = append(data.Platforms, tile)
+		}
+
+		// Changelog: show up to 5 most recent entries.
+		n := 5
+		if n > len(rels) { n = len(rels) }
+		for _, rel := rels[:n] {
+			data.Changelog = append(data.Changelog, landingRelease{
+				Version:           rel.Version,
+				ReleaseNotes:      rel.ReleaseNotes,
+				ReleasedAt:        rel.ReleasedAt,
+				ReleasedAtDisplay: formatReleaseDate(rel.ReleasedAt),
+				Mandatory:         rel.Mandatory,
+			})
+		}
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	if err := landingTmpl.Execute(w, data); err != nil {
+		log.Printf("landing render: %v", err)
+	}
+}
+
+// handleDownloadLatestRedirect picks the latest release's Windows
+// installer and 302s to it. The page also links here directly so
+// "Copy link address" yields a stable URL that always points to the
+// newest build. This endpoint is language-agnostic (it's a 302, no
+// body), but if the user arrived here without a lang cookie we set
+// one based on Accept-Language so a follow-up visit to "/" honours
+// the same preference.
+func (s *server) handleDownloadLatestRedirect(w http.ResponseWriter, r *http.Request) {
+	if cookieLang(r) == "" {
+		setLangCookie(w, pickLangFromHeader(r.Header.Get("Accept-Language")))
+	}
+	rel, ok := s.releases.latest()
+	if !ok {
+		http.Error(w, "no release available", http.StatusNotFound)
+		return
+	}
+	// Default to windows/amd64 when the user hasn't picked a
+	// platform — most clicks on the public site come from Windows
+	// visitors. Query string ?os=&arch= overrides. Strict matching
+	// (no OS-fallback) is correct here: each portal tile is
+	// pre-checked for strict (os,arch) existence, so a request
+	// arriving here is one the user explicitly chose.
+	osName := r.URL.Query().Get("os")
+	arch := r.URL.Query().Get("arch")
+	if osName == "" {
+		osName = "windows"
+	}
+	if arch == "" {
+		arch = "amd64"
+	}
+	asset := s.releases.pickAssetStrict(rel, osName, arch)
+	if asset == nil || asset.LocalPath == "" {
+		http.Error(w, "no asset for "+osName+"/"+arch, http.StatusNotFound)
+		return
+	}
+	target := fmt.Sprintf("/updates/download/%s?os=%s&arch=%s", rel.Version, asset.OS, asset.Arch)
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+// formatReleaseDate renders an RFC3339 timestamp as YYYY-MM-DD in
+// UTC. Falls back to the raw string if parsing fails (avoids showing
+// "1970-01-01" for malformed release entries).
+func formatReleaseDate(s string) string {
+	if s == "" {
+		return "未注明"
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.UTC().Format("2006-01-02")
+	}
+	return s
+}
+
+// formatBytes turns a byte count into "12.3 MB" / "456 KB" etc.
+// Centralized so tiles and the changelog share the same formatting.
+func formatBytes(n int64) string {
+	if n <= 0 {
+		return ""
+	}
+	const k = 1024
+	if n < k {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(k), 0
+	for x := n / k; x >= k; x /= k {
+		div *= k
+		exp++
+	}
+	units := []string{"KB", "MB", "GB", "TB"}
+	return fmt.Sprintf("%.1f %s", float64(n)/float64(div), units[exp])
+}

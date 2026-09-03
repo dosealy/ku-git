@@ -1,0 +1,237 @@
+{
+  "app": {
+    "name": "fast-git",
+    "tagline": "更快、更轻、更顺手的 Git 客户端"
+  },
+  "common": {
+    "ok": "确定",
+    "cancel": "取消",
+    "save": "保存",
+    "close": "关闭",
+    "yes": "是",
+    "no": "否",
+    "retry": "重试",
+    "loading": "加载中…",
+    "search": "搜索",
+    "more": "更多",
+    "copy": "复制",
+    "open": "打开",
+    "delete": "删除",
+    "rename": "重命名",
+    "create": "创建",
+    "settings": "设置",
+    "help": "帮助"
+  },
+  "shell": {
+    "menu": {
+      "file": "文件",
+      "edit": "编辑",
+      "view": "视图",
+      "repository": "仓库",
+      "branch": "分支",
+      "tools": "工具",
+      "help": "帮助"
+    },
+    "panels": {
+      "repos": "仓库",
+      "branches": "分支",
+      "worktree": "工作树",
+      "stage": "文件",
+      "diff": "差异",
+      "graph": "提交历史",
+      "commitDetail": "提交详情"
+    },
+    "unknownPanel": "未知面板",
+    "renderError": "组件渲染失败"
+  },
+  "menu": {
+    "file": {
+      "editGitignore": "编辑 .gitignore…",
+      "openInExplorer": "在资源管理器中打开仓库",
+      "quit": "退出"
+    },
+    "repo": {
+      "add": "添加仓库…",
+      "clone": "克隆仓库…",
+      "addRemote": "添加远程…",
+      "refresh": "刷新状态"
+    },
+    "view": {
+      "repos": "显示仓库",
+      "branches": "显示分支",
+      "worktree": "显示工作树",
+      "stage": "显示文件",
+      "graph": "显示提交历史",
+      "diff": "显示差异",
+      "commitDetail": "显示提交详情",
+      "toggleTheme": "切换主题",
+      "resetLayout": "重置面板布局"
+    },
+    "tools": {
+      "credentials": "凭据与 SSH 密钥…",
+      "mergeTool": "外部合并工具…"
+    },
+    "help": {
+      "checkUpdate": "检查更新…",
+      "about": "关于 fast-git"
+    },
+    "disabled": {
+      "noRepo": "请先在仓库面板选中一个仓库",
+      "cloneBusy": "已有克隆任务在进行中"
+    },
+    "errors": {
+      "openExplorer": "打开资源管理器失败"
+    }
+  },
+  "settings": {
+    "title": "设置",
+    "language": "语言",
+    "languageDesc": "界面语言，立即生效。",
+    "theme": "主题",
+    "themeDesc": "明色 / 暗色 / 跟随系统。",
+    "telemetry": "匿名使用统计",
+    "telemetryDesc": "帮助我们了解哪些功能被使用，以便改进。"
+  },
+  "update": {
+    "available": "新版本可用",
+    "currentVersion": "当前版本",
+    "latestVersion": "最新版本",
+    "download": "下载并安装",
+    "later": "稍后",
+    "changelog": "更新内容",
+    "checking": "正在检查更新…",
+    "upToDate": "已是最新版本",
+    "error": "检查更新失败",
+    "downloading": "正在下载…",
+    "ready": "更新已就绪，重启后生效"
+  },
+  "toolbar": {
+    "addRepo": "添加仓库",
+    "refresh": "刷新状态",
+    "pull": "拉取 (Pull)",
+    "push": "推送 (Push)",
+    "fetch": "获取 (Fetch)",
+    "pullVerb": "拉取",
+    "pushVerb": "推送",
+    "fetchVerb": "获取",
+    "stageSelected": "暂存所选文件 (Stage)",
+    "unstageSelected": "取消暂存所选文件 (Unstage)",
+    "ignoreSelected": "忽略所选文件 (添加到 .gitignore)",
+    "discardSelected": "放弃所选文件的更改 (Discard)",
+    "deleteSelected": "删除所选文件 (Delete)",
+    "commit": "提交 (Commit)",
+    "stageText": "Stage",
+    "unstageText": "Unstage",
+    "ignoreText": "Ignore",
+    "discardText": "Discard",
+    "deleteText": "Delete",
+    "commitText": "Commit",
+    "mergeText": "Merge",
+    "abortText": "Abort",
+    "abortMerge": "中止合并 (Abort Merge)",
+    "abortMergeTitle": "中止合并？",
+    "abortMergeBody": "此操作会丢弃尚未提交的合并内容。",
+    "abortMergeConfirm": "中止",
+    "mergeHint": {
+      "noRepo": "请先选择仓库",
+      "alreadyMerging": "当前已在合并中（请用 Abort 结束）",
+      "sameSource": "源与目标相同，无法合并",
+      "ready": "将 {source} 合并到当前分支 {target}"
+    }
+  },
+  "log": {
+    "opDone": "{{op}}完成",
+    "opFailed": "{{op}}失败：{{error}}",
+    "selectSourceBranch": "请先在分支树中点击选择一个要合并的源分支",
+    "noHeadBranch": "当前仓库没有 HEAD 分支，无法作为合并目标",
+    "sourceEqualsTarget": "源与目标都是 {{name}}，无需合并",
+    "mergeInto": "合并 {{source}} 到 {{target}}"
+  },
+  "toast": {
+    "saved": "已保存",
+    "copied": "已复制",
+    "operationFailed": "操作失败",
+    "operationSucceeded": "操作成功"
+  },
+  "stage": {
+    "title": "暂存区",
+    "stage": "暂存",
+    "unstage": "取消暂存",
+    "discard": "丢弃",
+    "selectAll": "全选",
+    "noChanges": "没有变更",
+    "files": "{{count}} 个文件",
+    "lines": "{{count}} 行"
+  },
+  "commit": {
+    "title": "提交",
+    "message": "提交信息",
+    "messagePlaceholder": "描述本次提交…",
+    "commit": "提交",
+    "amend": "修改上次提交",
+    "noStaged": "没有已暂存的变更",
+    "emptyMessage": "提交信息不能为空"
+  },
+  "branch": {
+    "new": "新建分支",
+    "switch": "切换",
+    "merge": "合并",
+    "delete": "删除",
+    "rename": "重命名",
+    "alreadyExists": "分支已存在",
+    "notMerged": "分支未合并，强制删除？"
+  },
+  "clone": {
+    "title": "克隆仓库",
+    "url": "远程 URL",
+    "directory": "目标目录",
+    "branch": "分支（可选）",
+    "depth": "深度（可选）",
+    "recursive": "递归克隆子模块",
+    "clone": "克隆",
+    "inProgress": "正在克隆…"
+  },
+  "dialog": {
+    "addRemote": {
+      "title": "添加远程仓库",
+      "name": "名称",
+      "namePlaceholder": "如 origin",
+      "url": "URL",
+      "urlPlaceholder": "https://github.com/user/repo.git",
+      "submit": "添加",
+      "added": "已添加远程仓库 {{name}}",
+      "swapHint": "名称和 URL 似乎填反了（名称应是 origin 这类短名）。",
+      "swap": "交换名称和 URL",
+      "nameIsUrl": "名称不能是 URL，请填写远程名称（如 origin）。",
+      "badName": "名称只能包含字母、数字和 . _ -"
+    }
+  },
+  "auth": {
+    "title": "身份验证",
+    "username": "用户名",
+    "password": "密码",
+    "token": "Personal Access Token",
+    "save": "记住凭据",
+    "submit": "提交",
+    "cancelled": "已取消"
+  },
+  "status": {
+    "ahead": "领先 {{count}}",
+    "behind": "落后 {{count}}",
+    "diverged": "领先 {{ahead}}，落后 {{behind}}",
+    "synced": "已同步",
+    "merging": "⚠ 合并中",
+    "rebasing": "⚠ 变基中"
+  },
+  "errors": {
+    "generic": "出现错误",
+    "noRepoOpen": "尚未打开仓库",
+    "notARepo": "不是 Git 仓库",
+    "network": "网络异常",
+    "authFailed": "身份验证失败",
+    "mergeConflict": "存在合并冲突",
+    "nonFastForward": "需要先拉取远程变更",
+    "checkoutConflict": "本地有未保存的变更",
+    "branchNotMerged": "分支未合并"
+  }
+}

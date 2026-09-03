@@ -1,0 +1,34 @@
+version: "3.9"
+
+# Local-development compose file for the fast-git publish server.
+#
+#   docker compose -f cmd/server/docker-compose.yml up
+#
+# Mounts ./cmd/server/releases.json read-only so you can edit the
+# catalogue with your editor of choice, and ./data (created on first
+# run) for the SQLite + uploads directory. The container is rebuilt
+# from ./cmd/server/Dockerfile.
+
+services:
+  server:
+    build:
+      context: ../..
+      dockerfile: cmd/server/Dockerfile
+    image: fast-git-server:dev
+    container_name: fast-git-server
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      ADDR: ":8080"
+      DATA: "/data"
+      RELEASES: "/releases.json"
+    volumes:
+      - ./releases.json:/releases.json:ro
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s

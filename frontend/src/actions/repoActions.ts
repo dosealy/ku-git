@@ -1,0 +1,86 @@
+import {AddRepoToList, AddRepositoryDialog, InitRepository} from '../../wailsjs/go/service/RepoService';
+import type {service} from '../../wailsjs/go/models';
+import {useActivityLogStore} from '../state/activityLogStore';
+import {ask} from '../state/askStore';
+
+// “不是 git 仓库”的统一提示：确认后 git init 并注册。
+// 返回注册成功的 summary（用户取消或失败时为 null）。
+async function offerInit(dir: string, groupId: string): Promise<service.RepoSummary | null> {
+    const log = useActivityLogStore.getState().log;
+    const ok = await ask(
+        '初始化 Git 仓库？',
+        `所选目录不是 Git 仓库：\n${dir}\n\n是否在此目录初始化新仓库（git init）？`,
+        '初始化',
+    );
+    if (!ok) {
+        log(`已取消：${dir} 不是 Git 仓库`);
+        return null;
+    }
+    try {
+        const repo = await InitRepository(dir, groupId);
+        log(`已在 ${dir} 初始化并添加仓库`);
+        return repo;
+    } catch (err) {
+        log(`初始化失败：${String(err)}`);
+        return null;
+    }
+}
+
+// 统一的“添加仓库…”入口（菜单栏/工具栏/仓库面板共用）：
+// 打开目录对话框 -> 是仓库则注册；不是则询问是否初始化。
+// 返回注册成功的 summary 供调用方决定是否设为激活仓库。
+export async function addRepoWithInit(
+    groupId: string,
+    refresh: () => void,
+): Promise<service.RepoSummary | null> {
+    const log = useActivityLogStore.getState().log;
+    let outcome: service.AddRepoOutcome | null;
+    try {
+        outcome = await AddRepositoryDialog(groupId);
+    } catch (err) {
+        log(`添加仓库失败：${String(err)}`);
+        return null;
+    }
+    // null = 用户在目录对话框点了取消。
+    if (!outcome) return null;
+    if (outcome.notGit && outcome.dir) {
+        const repo = await offerInit(outcome.dir, groupId);
+        if (repo) refresh();
+        return repo;
+    }
+    if (outcome.repo) {
+        log(`已添加仓库 ${outcome.repo.name}`);
+        refresh();
+        return outcome.repo;
+    }
+    return null;
+}
+
+// 无对话框版本：直接注册一个已知目录（子模块等入口）。
+// 返回注册成功的 summary；不是 git 仓库时同样走初始化确认。
+export async function registerRepoDir(
+    dir: string,
+    groupId: string,
+    refresh?: () => void,
+): Promise<service.RepoSummary | null> {
+    const log = useActivityLogStore.getState().log;
+    let outcome: service.AddRepoOutcome | null;
+    try {
+        outcome = await AddRepoToList(dir, groupId);
+    } catch (err) {
+        log(`添加仓库失败：${String(err)}`);
+        return null;
+    }
+    if (!outcome) return null;
+    if (outcome.notGit && outcome.dir) {
+        const repo = await offerInit(outcome.dir, groupId);
+        if (repo) refresh?.();
+        return repo;
+    }
+    if (outcome.repo) {
+        log(`已添加仓库 ${outcome.repo.name}`);
+        refresh?.();
+        return outcome.repo;
+    }
+    return null;
+}

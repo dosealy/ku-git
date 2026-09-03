@@ -1,0 +1,3433 @@
+/* ---------- Design tokens ---------- */
+:root {
+    --surface: #f7f7f8;
+    --surface-muted: #efeff2;
+    --surface-editor: #ffffff;
+    --text: #171717;
+    --text-muted: #52525b;
+    --border: rgba(23, 23, 23, 0.12);
+    --brand: #4b3fe3;
+    --brand-soft: #f2f7ff;
+    --brand-soft-strong: #e5eaff;
+    --brand-text: #1a1759;
+    --brand-on: #ffffff;
+    --success: #1dc981;
+    --warning: #efaa17;
+    --danger: #e8463a;
+    --radius: 6px;
+}
+
+:root[data-theme='dark'] {
+    --surface: #171717;
+    --surface-muted: #262626;
+    --surface-editor: #1e1e1e;
+    --text: #e5e5e5;
+    --text-muted: #a1a1aa;
+    --border: rgba(229, 229, 229, 0.12);
+    --brand: #6054f1;
+    --brand-soft: #1a1759;
+    --brand-soft-strong: #3c2eca;
+    --brand-text: #cfd8ff;
+    --brand-on: #ffffff;
+    --success: #1dc981;
+    --warning: #efaa17;
+    --danger: #f87171;
+}
+
+/* ---------- 滚动条（跟随主题） ----------
+   WebView2 是 Chromium：默认滚动条永远浅色，与深色主题冲突。
+   纵向滚动条按需求隐藏（滚轮/触摸滚动不受影响，仅去掉视觉条）；
+   横向滚动条保留并用 CSS 变量驱动配色，两种主题自动切换。 */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar:vertical {
+    display: none;
+}
+
+::-webkit-scrollbar:horizontal {
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--text) 22%, transparent);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--text) 38%, transparent);
+}
+
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+/* ---------- flexlayout theme wiring (see node_modules/flexlayout-react/style/light.css for the
+   full fallback list — every --flexlayout-color-* here overrides that file's default) ---------- */
+.flexlayout__layout {
+    --flexlayout-color-text: var(--text);
+    --flexlayout-color-background: var(--surface);
+    --flexlayout-color-base: var(--surface);
+    --flexlayout-color-1: var(--surface-muted);
+    --flexlayout-color-2: var(--surface-muted);
+    --flexlayout-color-3: var(--surface-muted);
+    --flexlayout-color-4: var(--border);
+    --flexlayout-color-5: var(--border);
+    --flexlayout-color-6: var(--border);
+    --flexlayout-color-icon: var(--text-muted);
+    --flexlayout-color-focus: var(--brand);
+    --flexlayout-color-tabset-background: var(--surface);
+    --flexlayout-color-tabset-background-selected: var(--surface-muted);
+    --flexlayout-color-border-background: var(--surface-muted);
+    --flexlayout-color-border-tab-content: var(--surface);
+    --flexlayout-color-border-tab-selected: var(--brand-text);
+    --flexlayout-color-border-tab-selected-background: var(--brand-soft);
+    --flexlayout-color-border-tab-unselected: var(--text-muted);
+    --flexlayout-color-border-tab-unselected-background: transparent;
+    --flexlayout-color-tab-content: var(--surface-editor);
+    --flexlayout-color-tab-selected: var(--text);
+    --flexlayout-color-tab-selected-background: var(--surface-editor);
+    --flexlayout-color-tab-unselected: var(--text-muted);
+    --flexlayout-font-size: 13px;
+    --flexlayout-font-family: inherit;
+
+    /* Splitters: a hairline look that stays easy to grab.
+       -splitter-size is both the visual *and layout* width (it takes real
+       space between panels); -active-size is the invisible drag hit area
+       drawn by ::before, centered over the line and allowed to overlap the
+       neighboring panels. Decoupling them means the divider reads as a 1px
+       rule while the mouse still lands on a 14px target. */
+    --flexlayout-splitter-size: 1px;
+    --flexlayout-splitter-active-size: 14px;
+    --flexlayout-color-splitter: var(--border);
+    --flexlayout-color-splitter-hover: var(--brand);
+    --flexlayout-color-splitter-drag: var(--brand);
+}
+
+/* The 1px line is nearly invisible as a hover affordance on its own, so
+   widen the *painted* line on hover/drag with box-shadow: it spreads
+   beyond the 1px element without changing layout width, so panels don't
+   jump. */
+.flexlayout__splitter:hover {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 55%, transparent);
+}
+.flexlayout__splitter_drag {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 45%, transparent);
+}
+
+/* ---------- App shell layout (flexlayout container) ---------- */
+/* No text-align here: an old `text-align: center` (loading-screen era) used
+   to override .app-root's `left` via ID specificity and leaked down the whole
+   inheritance chain — e.g. commit-graph subjects centered inside their
+   flex-grown spans. */
+#App {
+    height: 100vh;
+}
+
+.app-root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    text-align: left;
+}
+
+.app-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+}
+
+/* ---------- Toast notifications (top-right stack) ---------- */
+/* 操作失败（push/pull/merge 等）不再顶掉面板内容，改为右上角浮动通知。
+   错误条需手动关闭（或 10s 超时 / 点击任意处关闭），正文可滚动以保留
+   git 输出的完整 hint。 */
+.toast-host {
+    position: fixed;
+    top: 2.5rem;
+    right: 0.75rem;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: min(26rem, calc(100vw - 1.5rem));
+    pointer-events: none;
+}
+
+.toast {
+    position: relative;
+    pointer-events: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--text-muted);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+    padding: 0.5rem 0.75rem;
+    cursor: pointer;
+}
+
+.toast-error {
+    border-left-color: var(--danger);
+}
+
+.toast-success {
+    border-left-color: var(--success);
+}
+
+.toast-text {
+    margin: 0;
+    font: inherit;
+    font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+    font-size: 0.78rem;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 10rem;
+    overflow-y: auto;
+    color: var(--text);
+}
+
+.toast-close {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.35rem;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    cursor: pointer;
+    padding: 0.1rem 0.25rem;
+    line-height: 1;
+}
+
+/* 用 (0,3,0) 压过全局 button:hover:not(:disabled)，保持透明背景。 */
+.toast .toast-close:hover {
+    color: var(--text);
+    background: transparent;
+}
+
+.panel-error-title {
+    font-weight: 600;
+    color: var(--danger);
+    margin-bottom: 0.35rem;
+}
+
+/* ---------- Menu bar ---------- */
+.menu-bar {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.25rem 0.5rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    font-size: 0.78rem;
+    position: relative;
+}
+
+.menu-bar-item-wrap {
+    position: relative;
+}
+
+.menu-bar-item {
+    display: inline-block;
+    padding: 0.2rem 0.55rem;
+    border-radius: var(--radius);
+    cursor: pointer;
+    color: var(--text);
+}
+
+.menu-bar-item:hover,
+.menu-bar-item.open {
+    background: var(--surface-muted);
+}
+
+.menu-dropdown {
+    position: absolute;
+    left: 0;
+    top: 100%;
+    z-index: 50;
+    background: var(--surface-editor);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    min-width: 200px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    padding: 0.3rem 0;
+    /* Menu items must read as a native menu: flush left. */
+    text-align: left;
+}
+
+.menu-dropdown-item {
+    padding: 0.4rem 0.9rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+.menu-dropdown-item:hover {
+    background: var(--surface-muted);
+}
+
+.menu-dropdown-item.disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.menu-dropdown-item.disabled:hover {
+    background: transparent;
+}
+
+.menu-dropdown-separator {
+    height: 1px;
+    margin: 0.3rem 0.6rem;
+    background: var(--border);
+}
+
+/* ---------- Toolbar ---------- */
+.tool-bar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.3rem 0.5rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+.icon-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius);
+    border: 1px solid transparent;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 0;
+}
+
+.icon-btn svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+
+.icon-btn.danger:not(:disabled) {
+    color: var(--error, #c0392b);
+}
+
+.icon-btn.danger:hover:not(:disabled) {
+    background: var(--error, #c0392b);
+    color: #fff;
+    border-color: var(--error, #c0392b);
+}
+
+.icon-btn.with-text {
+    width: auto;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 0.55rem;
+    gap: 0.3rem;
+    font-size: 0.78rem;
+    color: var(--text);
+}
+
+.icon-btn.with-text .icon-btn-text {
+    font-weight: 500;
+}
+
+.icon-btn-icon {
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.icon-btn:hover:not(:disabled) {
+    background: var(--surface-muted);
+    border-color: var(--border);
+    color: var(--text);
+}
+
+.icon-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.tb-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--border);
+    margin: 0 0.3rem;
+}
+
+.centered {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 0.5rem;
+}
+
+.error-screen h1 {
+    color: var(--danger);
+}
+
+.hint code {
+    background: var(--surface-muted);
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+}
+
+.detail {
+    max-width: 80%;
+    white-space: pre-wrap;
+    opacity: 0.7;
+    font-size: 0.85rem;
+    margin: 0.5rem;
+}
+
+button {
+    padding: 0.3rem 0.7rem;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    font-size: 0.8rem;
+    background: var(--surface-muted);
+    color: var(--text);
+    /* 按钮文字一律单行：flex 行变窄时按钮不被压到换行（换行会撑高
+       按钮、破坏行内对齐），改为让同行的可伸缩区域（通常带省略号）
+       吸收宽度。nowrap 同时抬高了按钮的最小内容宽度，flex 默认不会
+       把 item 压到 min-content 以下。 */
+    white-space: nowrap;
+}
+
+/* 悬停样式跳过禁用按钮：否则禁用态悬停会覆盖原背景（如 primary 按钮变成一片白）。 */
+button:hover:not(:disabled) {
+    background: var(--brand-soft);
+    border-color: var(--brand);
+}
+
+input {
+    background: var(--surface-editor);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8rem;
+}
+
+/* ---------- Progress banner (push/pull/fetch) ---------- */
+.progress-banner {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0.75rem;
+    background: var(--brand-soft);
+    color: var(--brand-text);
+    font-size: 0.8rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.progress-banner-error {
+    background: var(--danger);
+    color: white;
+    justify-content: space-between;
+}
+
+.progress-banner-error button {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: transparent;
+    color: white;
+}
+
+.progress-spinner {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--brand);
+    border-top-color: transparent;
+    animation: progress-spin 0.7s linear infinite;
+}
+
+@keyframes progress-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ---------- Status bar ---------- */
+.status-bar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    padding: 0.3rem 0.75rem;
+    background: var(--bg-elevated);
+    color: var(--text);
+    border-top: 1px solid var(--border);
+    font-size: 0.74rem;
+    gap: 0.75rem;
+    min-height: 1.85rem;
+    position: relative;
+    /* nowrap (inherited) keeps every child on one line; no overflow:
+       hidden here - that would clip the output drawer, which is a DOM
+       child of this bar and pops *above* it via position: absolute;
+       bottom: 100%. Per-child rules below do the clipping. */
+    white-space: nowrap;
+}
+
+.sb-left,
+.sb-right {
+    display: flex;
+    gap: 0.85rem;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+}
+
+/* Root-level clipping was removed (it cut off the output drawer), so each
+   shrinkable text span owns its ellipsis. */
+.sb-left > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.sb-right {
+    margin-left: auto;
+    /* The right cluster (输出按钮/主题/git版本) is fixed-size UI: never
+       let the left side's long error text squeeze and wrap it. */
+    flex-shrink: 0;
+    overflow: visible;
+}
+
+.sb-op {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 1px 0.55rem;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    max-width: 38%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sb-op-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    flex: 0 0 auto;
+}
+
+.sb-op.busy .sb-op-dot {
+    background: var(--brand);
+    animation: sb-pulse 1s ease-in-out infinite;
+}
+
+.sb-op.error .sb-op-dot {
+    background: var(--error, #c0392b);
+}
+
+.sb-op.ok .sb-op-dot {
+    background: var(--success, #27ae60);
+}
+
+@keyframes sb-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+.sb-op-label {
+    font-weight: 600;
+    flex: 0 0 auto;
+}
+
+.sb-op-detail {
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* Single line or the ellipsis never applies: a wrapped two-line
+       error message grew the capsule and the whole status bar. */
+    white-space: nowrap;
+    min-width: 0;
+    flex: 0 1 auto;
+}
+
+.sb-output-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 1px 0.5rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.72rem;
+}
+
+.sb-output-btn:hover:not(:disabled) {
+    background: var(--bg);
+    border-color: var(--brand);
+    color: var(--brand);
+}
+
+.sb-output-btn.has-error {
+    border-color: var(--error, #c0392b);
+    color: var(--error, #c0392b);
+}
+
+.sb-badge {
+    padding: 1px 0.5rem;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+}
+
+.sb-warning {
+    padding: 1px 0.5rem;
+    border-radius: 999px;
+    background: var(--warning);
+    color: #171717;
+    font-weight: 600;
+}
+
+.theme-toggle {
+    background: transparent;
+    border: none;
+    color: inherit;
+    padding: 0 0.3rem;
+    font-size: 0.9rem;
+}
+
+.theme-toggle:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: transparent;
+}
+
+/* ---------- Output drawer (git:output panel) ---------- */
+.output-drawer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: 38vh;
+    max-height: 360px;
+    background: var(--surface);
+    color: var(--text);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.12);
+    display: flex;
+    flex-direction: column;
+    z-index: 50;
+    font-size: 0.75rem;
+    /* The drawer is rendered *inside* .status-bar (it anchors to it via
+       absolute positioning), but it must not inherit the bar's
+       white-space: nowrap - log lines need to wrap. pre bodies set their
+       own pre-wrap; this resets everything else in the drawer. */
+    white-space: normal;
+}
+
+.output-drawer-head {
+    display: flex;
+    align-items: center;
+    padding: 0.35rem 0.6rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+    gap: 0.6rem;
+    flex: 0 0 auto;
+}
+
+.output-drawer-title {
+    font-weight: 600;
+}
+
+.output-drawer-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.output-drawer-actions button {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 1px 0.5rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.72rem;
+}
+
+.output-drawer-actions button:hover:not(:disabled) {
+    background: var(--bg);
+    border-color: var(--brand);
+    color: var(--brand);
+}
+
+.output-drawer-actions button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.output-filter {
+    display: flex;
+    gap: 0.2rem;
+}
+
+.output-filter button.active {
+    background: var(--brand);
+    color: var(--brand-on);
+    border-color: var(--brand);
+}
+
+.output-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.output-drawer-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 0.25rem 0;
+}
+
+.output-empty {
+    color: var(--text-muted);
+    padding: 1rem;
+    text-align: center;
+}
+
+.output-entry {
+    border-bottom: 1px solid var(--border);
+}
+
+.output-entry-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.2rem 0.6rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.output-entry-head:hover {
+    background: var(--bg);
+}
+
+.output-entry-time {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.7rem;
+    flex: 0 0 auto;
+}
+
+.output-entry-badge {
+    display: inline-block;
+    width: 1.1rem;
+    text-align: center;
+    border-radius: 3px;
+    font-size: 0.7rem;
+    flex: 0 0 auto;
+}
+
+.output-entry-badge.ok {
+    color: var(--success, #27ae60);
+    background: rgba(39, 174, 96, 0.12);
+}
+
+.output-entry-badge.error {
+    color: var(--error, #c0392b);
+    background: rgba(192, 57, 43, 0.12);
+}
+
+.output-entry-op {
+    font-weight: 600;
+    flex: 0 0 auto;
+}
+
+.output-entry-cmd {
+    color: var(--text-muted);
+    font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
+    font-size: 0.7rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 36%;
+}
+
+.output-entry-short {
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.output-entry-body {
+    padding: 0.3rem 0.6rem 0.6rem 3.6rem;
+    background: var(--bg);
+}
+
+.output-stream-label {
+    color: var(--text-muted);
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-top: 0.35rem;
+}
+
+.output-stream {
+    margin: 0.15rem 0 0;
+    padding: 0.35rem 0.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
+    font-size: 0.72rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 240px;
+    overflow-y: auto;
+}
+
+.output-stream.error {
+    border-color: var(--error, #c0392b);
+    color: var(--error, #c0392b);
+}
+
+.output-stream.stderr {
+    color: #d97706;
+}
+
+/* ---------- Generic tool-window panel chrome (RepoTree / BranchTree / ActivityLog) ---------- */
+.panel {
+    height: 100%;
+    overflow-y: auto;
+    text-align: left;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.8rem;
+}
+
+.panel.empty-hint {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    opacity: 0.6;
+    text-align: center;
+    padding: 1rem;
+}
+
+.empty-hint {
+    opacity: 0.6;
+    padding: 0.5rem;
+}
+
+.panel-toolbar {
+    display: flex;
+    gap: 0.4rem;
+    padding: 0.4rem;
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+    background: var(--bg-elevated);
+    flex-shrink: 0;
+}
+
+.panel-toolbar--compact {
+    justify-content: space-between;
+    padding: 0.4rem 0.6rem;
+}
+
+.panel-title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: 0.02em;
+}
+
+.panel-toolbar button {
+    font-size: 0.72rem;
+    padding: 0.25rem 0.5rem;
+}
+
+.panel-body {
+    padding: 0.25rem 0;
+}
+
+.inline-form {
+    display: flex;
+    gap: 0.4rem;
+    padding: 0.4rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.inline-form-column {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+/* ---------- Tree rows (shared by RepoTreePanel / BranchTreePanel) ---------- */
+.tree-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.6rem;
+    cursor: pointer;
+    white-space: nowrap;
+    position: relative;
+    /* 树行是交互目标而非文本：双击切换分支时 Chromium 的默认动作是
+       选中双击处的单词（蓝色高亮），这里统一禁掉。行内确需复制的文本
+       （提交信息等）不在此类。 */
+    user-select: none;
+}
+
+.tree-row:hover {
+    background: var(--surface-muted);
+}
+
+.tree-row.active {
+    background: var(--brand-soft);
+    color: var(--brand-text);
+    font-weight: 500;
+}
+
+.tree-row.empty {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.tree-row-main {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tree-children {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+/* Repo-tree nesting: each level indents exactly one step, so repos sit
+   clearly under their group header and folders under their repo. Kept as
+   a separate class so the branch panel's .tree-children usage is not
+   affected. */
+.tree-children--indent {
+    padding-left: 1.1rem;
+}
+
+/* Folder / submodule rows under a repo. Narrower than repo rows and
+   muted: they are secondary navigation, not the primary objects. */
+.dir-row .dir-name {
+    font-size: 0.86rem;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.submodule-icon {
+    color: var(--brand);
+    font-size: 0.85rem;
+}
+
+.stash-btn,
+.undo-btn {
+    font-size: 0.78rem;
+    padding: 0.18rem 0.6rem;
+}
+
+.stash-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* 文件历史 / Blame 弹窗 */
+.file-history-modal {
+    width: min(720px, 90vw);
+}
+
+.modal-tabs {
+    display: flex;
+    gap: 0.4rem;
+    margin: 0.5rem 0;
+}
+
+.modal-tabs button {
+    font-size: 0.8rem;
+    padding: 0.2rem 0.8rem;
+}
+
+.modal-tabs button.active {
+    border-color: var(--brand);
+    color: var(--brand);
+}
+
+.file-history-list,
+.blame-view {
+    max-height: 50vh;
+    overflow-y: auto;
+    min-height: 120px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.file-history-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.file-history-row {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.3rem 0.6rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.8rem;
+}
+
+.fh-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 110px;
+    flex-shrink: 0;
+}
+
+.fh-author {
+    color: var(--brand);
+}
+
+.fh-date {
+    font-size: 0.72rem;
+    color: var(--text-dim, #888);
+}
+
+.fh-subject {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fh-nums {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+}
+
+.fh-add {
+    color: var(--add, #2e7d32);
+    margin-right: 0.3rem;
+}
+
+.fh-del {
+    color: var(--del, #c62828);
+}
+
+.blame-line {
+    display: flex;
+    gap: 0.6rem;
+    font-size: 0.78rem;
+    padding: 0.05rem 0.6rem;
+    font-family: var(--mono, monospace);
+    white-space: pre;
+}
+
+.blame-line:hover {
+    background: var(--surface-hover, rgba(128, 128, 128, 0.1));
+}
+
+.blame-meta {
+    display: flex;
+    gap: 0.4rem;
+    flex-shrink: 0;
+    width: 200px;
+    overflow: hidden;
+}
+
+.blame-author {
+    color: var(--brand);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.blame-date {
+    color: var(--text-dim, #888);
+}
+
+.blame-lineno {
+    color: var(--text-dim, #888);
+    width: 3ch;
+    text-align: right;
+    flex-shrink: 0;
+}
+
+/* 分支/标签分组头的排序切换按钮 */
+.sort-toggle-btn {
+    font-size: 0.68rem;
+    padding: 0.05rem 0.4rem;
+    color: var(--text-dim, #888);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: transparent;
+}
+
+.sort-toggle-btn:hover {
+    color: var(--brand);
+    border-color: var(--brand);
+}
+
+.blame-content {
+    overflow-x: auto;
+}
+
+/* 工作树新建弹窗 */
+.worktree-modal {
+    width: min(480px, 90vw);
+}
+
+/* 常驻工作树面板：纵向 flex，列表伸展。 */
+.worktree-panel .panel-body {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.worktree-list {
+    list-style: none;
+    margin: 0.4rem 0;
+    padding: 0;
+    /* 面板内列表随面板伸展滚动，不再限制弹窗时代的高度。 */
+    flex: 1;
+    min-height: 6rem;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.worktree-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem;
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.8rem;
+}
+
+.wt-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.wt-path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--mono, monospace);
+}
+
+.wt-branch {
+    font-size: 0.74rem;
+    color: var(--brand);
+}
+
+/* .gitignore 编辑弹窗 */
+.gitignore-modal {
+    width: min(560px, 88vw);
+}
+
+.gitignore-editor {
+    width: 100%;
+    min-height: 320px;
+    font-family: var(--mono, monospace);
+    font-size: 0.8rem;
+    resize: vertical;
+    white-space: pre;
+}
+
+/* Stash list inside its modal. */
+.stash-list {
+    list-style: none;
+    margin: 0.4rem 0;
+    padding: 0;
+    max-height: 300px;
+    overflow-y: auto;
+    min-width: 420px;
+}
+
+.stash-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem;
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.stash-row .empty {
+    border: none;
+}
+
+.stash-desc {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    overflow: hidden;
+}
+
+.stash-branch {
+    font-size: 0.78rem;
+    color: var(--brand);
+}
+
+.stash-msg {
+    font-size: 0.82rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.stash-actions {
+    display: flex;
+    gap: 0.3rem;
+    flex-shrink: 0;
+}
+
+.stash-actions button {
+    font-size: 0.75rem;
+    padding: 0.12rem 0.5rem;
+}
+
+.stash-actions button.danger {
+    color: var(--error, #c0392b);
+}
+
+/* Filter bar shown at the top of the change list when a folder is
+   selected in the repo tree: path + hit count + one-click clear. */
+.stage-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.25rem 0.6rem;
+    margin: 0.3rem 0.4rem;
+    background: var(--brand-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 0.78rem;
+}
+
+.stage-filter-icon {
+    color: var(--brand);
+}
+
+.stage-filter-path {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--brand-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.stage-filter-count {
+    margin-left: auto;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.stage-filter-clear {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 0.9rem;
+    padding: 0 0.15rem;
+    line-height: 1;
+}
+
+.stage-filter-clear:hover {
+    color: var(--danger, #c33);
+}
+
+.tree-children-nested {
+    padding-left: 1rem;
+}
+
+.tree-group-header {
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+}
+
+.tree-group-header:hover {
+    background: transparent;
+}
+
+.tree-group.drop-target,
+.tree-ungrouped.drop-target {
+    background: var(--surface-muted);
+    outline: 1px dashed var(--brand);
+    outline-offset: -1px;
+    border-radius: 3px;
+}
+
+.group-count {
+    margin-left: auto;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    background: var(--surface-muted);
+    padding: 0.05rem 0.4rem;
+    border-radius: 8px;
+    min-width: 1.4rem;
+    text-align: center;
+}
+
+.chev,
+.folder-icon,
+.branch-icon {
+    flex: 0 0 auto;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    width: 1.1em;
+    text-align: center;
+}
+
+.group-actions {
+    display: none;
+    gap: 0.2rem;
+}
+
+.tree-group-header:hover .group-actions {
+    display: flex;
+}
+
+.group-actions button {
+    padding: 0 0.3rem;
+    font-size: 0.7rem;
+}
+
+.branch-badge {
+    font-size: 0.65rem;
+    color: var(--brand-text);
+    background: var(--brand-soft-strong);
+    padding: 1px 6px;
+    border-radius: 999px;
+    margin-left: auto;
+}
+
+/* ---------- Branch tree (BranchTreePanel) ---------- */
+.branch-name {
+    /* 0 1 auto (NOT 1 1 auto): the row is "name ahead/behind upstream"
+       laid out inline, so the name must take only its content width -
+       flex-grow would push everything after it to the right edge. */
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.85rem;
+}
+
+/* 当前所在分支:黑色加粗 */
+.branch-row.head .branch-name {
+    font-weight: 700;
+    color: var(--text);
+}
+
+/* 选作合并源的分支：与 HEAD 区分（蓝边 + 浅蓝底） */
+.branch-row.selected {
+    background: rgba(64, 128, 255, 0.12);
+    box-shadow: inset 2px 0 0 var(--brand);
+}
+
+.branch-row.selected .branch-name {
+    color: var(--brand);
+    font-weight: 600;
+}
+
+.branch-track {
+    flex: 0 0 auto;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.68rem;
+    color: var(--brand);
+    margin-left: 0.35rem;
+    white-space: nowrap;
+}
+
+.tag-type-badge {
+    flex: 0 0 auto;
+    font-size: 0.6rem;
+    color: var(--text-muted);
+    background: var(--surface-muted);
+    padding: 0 0.35rem;
+    border-radius: 3px;
+    margin-left: 0.35rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.modal-form textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.45rem 0.55rem;
+    font-size: 0.85rem;
+    font-family: inherit;
+    color: var(--text);
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    outline: none;
+    resize: vertical;
+}
+
+.modal-form textarea:focus {
+    border-color: var(--brand);
+}
+
+.modal-hint {
+    margin: 0.4rem 0 0;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+.modal-warn {
+    color: var(--warning);
+}
+
+.branch-upstream {
+    /* Inline right after the branch name ("dev >1 origin/dev"), not pinned
+       to the right edge: the row reads as a single sentence, matching
+       SmartGit. max-width + ellipsis still guard against absurdly long
+       upstream names starving the name column. */
+    flex: 0 1 auto;
+    min-width: 3rem;
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    opacity: 0.7;
+    margin-left: 0.35rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 40%;
+}
+
+.modal-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin: 0.5rem 0;
+}
+
+.modal-form input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.modal-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
+}
+
+.repo-name {
+    font-weight: 500;
+}
+
+.ahead-behind-badge {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.72rem;
+    color: var(--brand);
+    margin-left: auto;
+}
+
+.no-upstream {
+    font-size: 0.7rem;
+    opacity: 0.5;
+    margin-left: auto;
+}
+
+.repo-error {
+    font-size: 0.72rem;
+    color: var(--danger);
+    margin-left: auto;
+}
+
+.tree-menu-btn {
+    flex: 0 0 auto;
+    padding: 0 0.3rem;
+    background: transparent;
+    border: none;
+    opacity: 0.6;
+}
+
+.tree-row:hover .tree-menu-btn {
+    opacity: 1;
+}
+
+.tree-menu {
+    position: absolute;
+    right: 0.3rem;
+    top: 100%;
+    z-index: 20;
+    background: var(--surface-editor);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    min-width: 180px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    padding: 0.3rem 0;
+}
+
+.tree-menu-item {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.78rem;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.tree-menu-item:hover {
+    background: var(--surface-muted);
+}
+
+.tree-menu-item.danger {
+    color: var(--danger);
+}
+
+.tree-menu-submenu-label {
+    padding: 0.25rem 0.7rem 0;
+    font-size: 0.65rem;
+    opacity: 0.5;
+}
+
+/* ---------- Modal (tracking-branch picker) ---------- */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+}
+
+.modal {
+    background: var(--surface-editor);
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    min-width: 320px;
+    max-width: 480px;
+    max-height: 70vh;
+    overflow-y: auto;
+    text-align: left;
+    color: var(--text);
+}
+
+.modal h3 {
+    margin-top: 0;
+}
+
+/* Title row with a trailing ✕: dialogs that must not close on overlay
+   click (e.g. the clone wizard while a clone runs) still need an explicit
+   affordance. */
+.modal-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.modal-head h3 {
+    flex: 1;
+}
+
+.modal-close {
+    flex: 0 0 auto;
+    width: 1.6rem;
+    height: 1.6rem;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.modal-close:hover:not(:disabled) {
+    background: var(--surface-muted);
+    color: var(--text);
+}
+
+.modal-close:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.modal input,
+.modal textarea,
+.modal select {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* Checkboxes/radios are not text fields: the 100%-width rule above would
+   stretch them inside .modal, and in a flex row (form-check) the leftover
+   space gets distributed, shoving the label text toward the right edge.
+   Keep them at intrinsic size instead. */
+.modal input[type='checkbox'],
+.modal input[type='radio'] {
+    width: auto;
+    flex-shrink: 0;
+    margin: 0;
+}
+
+.tracking-branch-list {
+    list-style: none;
+    margin: 0.5rem 0;
+    padding: 0;
+    max-height: 40vh;
+    overflow-y: auto;
+}
+
+.tracking-branch-list li {
+    padding: 0.4rem 0.6rem;
+    cursor: pointer;
+    border-radius: var(--radius);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.85rem;
+}
+
+.tracking-branch-list li:hover {
+    background: var(--surface-muted);
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+/* ---------- Form primitives shared by dialogs (clone etc.) ---------- */
+.form-label {
+    display: block;
+    margin: 0.6rem 0 0.2rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.form-label input {
+    margin-top: 0.3rem;
+}
+
+.form-hint {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    word-break: break-all;
+}
+
+.form-check {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0.6rem 0 0;
+    font-size: 0.8rem;
+    color: var(--text);
+    cursor: pointer;
+    user-select: none;
+}
+
+/* Input + trailing button row inside a dialog (e.g. path + browse). */
+.modal-row {
+    display: flex;
+    gap: 0.45rem;
+    margin-top: 0.3rem;
+}
+
+.modal-row input {
+    flex: 1;
+    min-width: 0;
+}
+
+/* Clone progress readout: phase + percent, monospace to avoid jitter as
+   digits change. */
+.clone-progress {
+    margin-top: 0.6rem;
+    padding: 0.4rem 0.6rem;
+    background: var(--brand-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.78rem;
+    color: var(--brand-text);
+}
+
+/* ---------- Clone wizard ---------- */
+.clone-wizard {
+    /* One fixed box for all three steps: the panes' natural heights
+       differ wildly (step 2 can hold a long branch list), which made the
+       dialog jump in size between steps. */
+    width: 30rem;
+}
+
+.wizard-steps {
+    display: flex;
+    list-style: none;
+    gap: 0.3rem;
+    margin: 0 0 0.8rem;
+    padding: 0;
+    font-size: 0.75rem;
+}
+
+.wizard-steps li {
+    flex: 1;
+    text-align: center;
+    padding: 0.3rem 0.2rem;
+    border-bottom: 2px solid var(--border);
+    color: var(--text-muted);
+    user-select: none;
+}
+
+.wizard-steps li.current {
+    color: var(--brand-text);
+    border-bottom-color: var(--brand);
+    font-weight: 600;
+}
+
+.wizard-steps li.done {
+    color: var(--text);
+}
+
+.wizard-pane {
+    box-sizing: border-box;
+    height: 16rem;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+/* Keep rows at their natural height; only the branch list may flex. */
+.wizard-pane > * {
+    flex-shrink: 0;
+}
+
+.wizard-url {
+    margin: 0 0 0.5rem;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wizard-loading {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    padding: 1.5rem 0;
+    text-align: center;
+}
+
+.wizard-error .detail {
+    max-height: 6rem;
+}
+
+.wizard-error-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.wizard-filter {
+    width: 100%;
+    margin-bottom: 0.4rem;
+}
+
+.branch-picker {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    /* Fill the fixed wizard pane and scroll inside it (min-height: 0 is
+       what allows a flex child to shrink below its content height). */
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.branch-picker li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.32rem 0.55rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.branch-picker li:hover {
+    background: var(--surface-muted);
+}
+
+.branch-picker li.selected {
+    background: var(--brand-soft);
+}
+
+.branch-name {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.branch-note {
+    margin-left: auto;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.branch-picker li.selected .branch-note {
+    color: var(--brand-text);
+}
+
+.branch-empty {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    cursor: default;
+}
+
+.modal-actions-spacer {
+    flex: 1;
+}
+
+/* ---------- Merge confirm dialog ---------- */
+.merge-confirm-dialog {
+    min-width: 26rem;
+    max-width: 36rem;
+}
+
+.merge-confirm-dialog .merge-flow {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.7rem 0.8rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
+    font-size: 0.85rem;
+}
+
+.merge-confirm-dialog .merge-source,
+.merge-confirm-dialog .merge-target {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.55rem;
+    border-radius: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+}
+
+.merge-confirm-dialog .merge-source.local {
+    border-color: var(--brand);
+    color: var(--brand);
+}
+
+.merge-confirm-dialog .merge-source.remote {
+    border-color: var(--text-muted);
+    color: var(--text-muted);
+}
+
+.merge-confirm-dialog .merge-target {
+    border-color: var(--success, #27ae60);
+    color: var(--success, #27ae60);
+}
+
+.merge-confirm-dialog .merge-source-tag {
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0 0.35rem;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    border: 1px solid currentColor;
+    color: inherit;
+    font-family: inherit;
+}
+
+.merge-confirm-dialog .merge-arrow {
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 0.78rem;
+}
+
+.merge-confirm-dialog .merge-explain {
+    margin-top: 0.7rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    line-height: 1.4;
+}
+
+.merge-confirm-dialog .merge-explain code {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 0 0.3rem;
+    border-radius: 3px;
+    font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
+    font-size: 0.78rem;
+}
+
+.danger-btn {
+    background: var(--danger);
+    color: white;
+    border-color: var(--danger);
+}
+
+/* 悬停变体必须在优先级上压过全局 button:hover:not(:disabled)
+   （0,2,1）：类选择器只有 (0,2,0)，红色背景会被全局的浅色 brand-soft
+   覆盖，看起来像禁用态。加 :not(:disabled) 提到 (0,3,0)，
+   顺便避免禁用按钮悬停时也套用变体样式。 */
+.danger-btn:hover:not(:disabled) {
+    background: var(--danger);
+    border-color: var(--danger);
+    opacity: 0.85;
+}
+
+.primary-btn {
+    background: var(--brand);
+    color: var(--brand-on);
+    border-color: var(--brand);
+}
+
+.primary-btn:hover:not(:disabled) {
+    background: var(--brand);
+    opacity: 0.9;
+    border-color: var(--brand);
+}
+
+.primary-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* ---------- Commit dialog ---------- */
+.commit-dialog {
+    min-width: 520px;
+    max-width: 720px;
+    width: 60vw;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+}
+
+.commit-dialog-header {
+    flex: 0 0 auto;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-muted);
+}
+
+.commit-dialog-header h3 {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.commit-dialog-top {
+    flex: 1 1 50%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0.6rem 1rem 0.5rem;
+    overflow: hidden;
+}
+
+.commit-dialog-section-label {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-bottom: 0.4rem;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* 最近提交消息下拉 */
+.commit-dialog-recent-toggle {
+    font-size: 0.7rem;
+    padding: 0.08rem 0.5rem;
+}
+
+.commit-dialog-recent-list {
+    list-style: none;
+    margin: 0 0 0.4rem;
+    padding: 0;
+    max-height: 130px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.commit-dialog-recent-list li {
+    padding: 0.22rem 0.5rem;
+    font-size: 0.78rem;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.commit-dialog-recent-list li:hover {
+    background: var(--surface-hover, rgba(128, 128, 128, 0.12));
+}
+
+.commit-dialog-count {
+    color: var(--brand);
+    margin-left: 0.2rem;
+}
+
+.commit-dialog-file-list {
+    flex: 1 1 auto;
+    list-style: none;
+    margin: 0;
+    padding: 0.2rem;
+    overflow-y: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    min-height: 80px;
+}
+
+.commit-dialog-file-row {
+    display: flex;
+    gap: 0.6rem;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.78rem;
+    align-items: center;
+    border-radius: var(--radius);
+}
+
+.commit-dialog-file-row:hover {
+    background: var(--surface-muted);
+}
+
+.commit-dialog-file-row .state {
+    flex: 0 0 auto;
+    font-size: 0.7rem;
+    width: 4em;
+    color: var(--text-muted);
+}
+
+.commit-dialog-file-row .path {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.commit-dialog-file-list li.empty {
+    opacity: 0.6;
+    padding: 0.5rem;
+    text-align: center;
+}
+
+.commit-dialog-divider {
+    flex: 0 0 auto;
+    height: 1px;
+    background: var(--border);
+    margin: 0 1rem;
+}
+
+.commit-dialog-bottom {
+    flex: 1 1 50%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0.5rem 1rem 0.75rem;
+    gap: 0.4rem;
+    overflow: auto;
+}
+
+.commit-dialog-prefix-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.commit-dialog-prefix-btn {
+    font-size: 0.7rem;
+    padding: 0.15rem 0.5rem;
+    background: var(--surface);
+    color: var(--text-muted);
+}
+
+.commit-dialog-prefix-btn:hover {
+    background: var(--brand-soft);
+    color: var(--brand-text);
+    border-color: var(--brand);
+}
+
+.commit-dialog-subject {
+    width: 100%;
+    font-size: 0.85rem;
+    padding: 0.4rem 0.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: inherit;
+    box-sizing: border-box;
+}
+
+.commit-dialog-body {
+    width: 100%;
+    font-size: 0.8rem;
+    padding: 0.4rem 0.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: inherit;
+    resize: vertical;
+    box-sizing: border-box;
+    min-height: 60px;
+}
+
+.commit-dialog-amend {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    user-select: none;
+}
+
+.commit-dialog-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 1rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface-muted);
+}
+
+.commit-dialog-hint {
+    flex: 1 1 auto;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+
+/* ---------- Context menu (right-click on file rows) ---------- */
+.context-menu-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+}
+
+.context-menu {
+    position: absolute;
+    background: var(--surface-editor);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    min-width: 160px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    padding: 0.3rem 0;
+}
+
+.context-menu-item {
+    padding: 0.4rem 0.9rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+.context-menu-item:hover {
+    background: var(--surface-muted);
+}
+
+.context-menu-item.danger {
+    color: var(--danger);
+}
+
+.context-menu-item.disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.context-menu-item.has-submenu {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.2rem;
+}
+
+.context-menu-item .submenu-arrow {
+    color: var(--text-muted);
+    font-size: 0.65rem;
+}
+
+.context-menu--sub {
+    /* The submenu positions itself in viewport coordinates — don't let
+       it stretch to fill the parent row. */
+    position: fixed;
+}
+
+/* ---------- Remote branch picker modal ---------- */
+.modal-filter {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.4rem 0.55rem;
+    margin: 0.4rem 0 0.6rem;
+    font-size: 0.85rem;
+    background: var(--surface-muted);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    outline: none;
+}
+
+.modal-filter:focus {
+    border-color: var(--brand);
+}
+
+.picker-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-muted);
+}
+
+.picker-item {
+    padding: 0.4rem 0.7rem;
+    font-size: 0.82rem;
+    cursor: pointer;
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.picker-item:hover {
+    background: var(--surface-editor);
+    color: var(--brand);
+}
+
+.picker-empty {
+    padding: 0.6rem 0.7rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+/* ---------- ComboBox (input + 自绘补全下拉) ---------- */
+
+.combobox {
+    position: relative;
+}
+
+/* 下拉锚定在 combobox 容器上，left/right 拉满 => 宽度永远与输入框一致。
+   原生 <datalist> 的弹层宽度由浏览器决定，CSS 无法干预，这是换成
+   自绘下拉的原因。 */
+.combobox-list {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    right: 0;
+    list-style: none;
+    margin: 0;
+    padding: 0.2rem 0;
+    max-height: 200px;
+    overflow-y: auto;
+    background: var(--surface-editor);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    z-index: 20;
+}
+
+.combobox-item {
+    padding: 0.32rem 0.6rem;
+    font-size: 0.82rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.combobox-item.active {
+    background: var(--surface-muted);
+    color: var(--brand);
+}
+
+/* ---------- Stage panel (unstaged/staged file list) ---------- */
+.stage-panel {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    font-size: 0.8rem;
+}
+
+/* ---------- File list (header + rows) ---------- */
+
+.ahead-behind {
+    font-size: 0.75rem;
+    opacity: 0.7;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+/* Shared vertical scroller for header + rows: the header is sticky (top: 0)
+   so it stays put during vertical scrolling, and travels horizontally with
+   the rows (it lives inside the same scroll container). Rows use
+   min-width: max-content so long paths extend the row (and the scroller's
+   horizontal scrollbar) instead of being ellipsized. */
+.file-list-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    /* 10px bottom clearance: the flexlayout splitter's drag hit-zone
+       extends ~7px INTO both neighbouring panels, and the scrollbar is
+       drawn flush against this container's bottom edge. Without the gap
+       the scrollbar sat entirely inside the splitter's hit zone - every
+       attempt to drag the scrollbar instead started a layout drag.
+       The gap also reads naturally as breathing room above the border. */
+    margin-bottom: 10px;
+}
+
+.file-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+/* The list is tabIndex-focusable (so Ctrl+A / Escape reach it after the
+   user clicks a row); the focus ring is suppressed because the selected
+   rows themselves are the visual focus indicator. */
+.file-list:focus {
+    outline: none;
+}
+
+.commit-box {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.5rem 0.75rem;
+    border-top: 1px solid var(--border);
+}
+
+.commit-box textarea {
+    resize: vertical;
+    min-height: 3.5em;
+    font-family: inherit;
+    font-size: 0.8rem;
+    background: var(--surface-editor);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    padding: 0.4rem;
+}
+
+.commit-box button {
+    align-self: flex-end;
+    padding: 0.35rem 1rem;
+}
+
+.commit-box button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* ---------- Stage panel: action bar (Stage / Unstage / Delete / Commit) ---------- */
+.stage-action-bar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.6rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface-muted);
+}
+
+.stage-selection-info {
+    flex: 0 0 auto;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.stage-action-buttons {
+    flex: 1 1 auto;
+    display: flex;
+    gap: 0.3rem;
+    justify-content: flex-end;
+}
+
+.stage-action-buttons button {
+    font-size: 0.75rem;
+    padding: 0.3rem 0.7rem;
+    min-width: 64px;
+}
+
+.stage-action-buttons button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.stage-action-buttons .danger-btn:disabled {
+    background: var(--surface-muted);
+    color: var(--text);
+}
+
+.file-list li.focused {
+    background: var(--surface-muted);
+}
+
+/* Header row aligns with the data rows below it by sharing the same
+   flex column widths. Both the header and each <li> use the same
+   `display: flex` + `padding` so the cells line up exactly.
+   min-width: max-content lets a row grow past the panel width (long
+   paths) which is what drives the horizontal scrollbar. */
+.file-list-header,
+.file-list li {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.35rem 0.75rem;
+    align-items: center;
+    min-width: max-content;
+    box-sizing: border-box;
+}
+
+.file-list-header {
+    flex: 0 0 auto;
+    /* Sticky inside .file-list-scroll: pinned to the top while rows scroll
+       vertically, and moving together with them horizontally. z-index
+       paints the header background over the rows passing beneath. */
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    background: var(--surface-muted);
+    border-bottom: 1px solid var(--border);
+    user-select: none;
+}
+
+.file-list-header .state {
+    text-align: center;
+}
+
+.file-list li {
+    cursor: pointer;
+    /* Rows participate in shift/ctrl multi-selection; letting the browser
+       also run its native text-range selection over them would highlight
+       the row text in conflict with the row-selection highlight. */
+    user-select: none;
+}
+
+.file-list li:hover {
+    background: var(--surface-muted);
+}
+
+.file-list li.selected {
+    background: var(--brand-soft);
+}
+
+.file-list li.empty {
+    opacity: 0.6;
+    cursor: default;
+}
+
+/* Column-width rules. They're written WITHOUT `.file-list` ancestor so
+   they also apply to the header row (which is a sibling of `.file-list`,
+   not a descendant of it). */
+.file-list-header .file-name,
+.file-list .file-name,
+.file-list-header .state,
+.file-list .state,
+.file-list-header .path,
+.file-list .path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.file-list-header .file-name,
+.file-list .file-name {
+    /* Fixed basis in rem (NOT em): the header renders at 0.7rem while rows
+       inherit 0.8rem, so an em-basis resolved differently in each and the
+       following columns misaligned by ~22px. rem is root-relative, so the
+       same value lands at the same pixel width in both. */
+    flex: 0 0 12rem;
+    font-weight: 500;
+    color: var(--text);
+}
+
+.file-list-header .state,
+.file-list .state {
+    /* rem for the same reason as file-name above (defensive: both
+       currently use 0.7rem, but that equality is accidental). */
+    flex: 0 0 4rem;
+    min-width: 4rem;
+    font-size: 0.7rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    text-align: center;
+    background: var(--surface-muted);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    line-height: 1.4;
+    font-weight: 600;
+}
+
+.file-list-header .state {
+    border-color: transparent;
+    background: transparent;
+    color: inherit;
+    font-weight: 600;
+}
+
+.file-list .state-staged {
+    background: var(--brand-soft);
+    color: var(--brand-text);
+    border-color: var(--brand);
+}
+
+.file-list .state-partial {
+    background: rgba(241, 196, 15, 0.18);
+    color: #d4a106;
+    border-color: rgba(241, 196, 15, 0.4);
+}
+
+.file-list .state-unstaged {
+    background: rgba(231, 76, 60, 0.12);
+    color: #c0392b;
+    border-color: rgba(231, 76, 60, 0.3);
+}
+
+.file-list .state-untracked {
+    background: rgba(52, 152, 219, 0.14);
+    color: #2980b9;
+    border-color: rgba(52, 152, 219, 0.3);
+}
+
+.file-list .state-conflicted {
+    background: rgba(231, 76, 60, 0.22);
+    color: #c0392b;
+    border-color: #c0392b;
+}
+
+.file-list .state-ignored {
+    opacity: 0.5;
+    font-style: italic;
+}
+
+.file-list-header .path,
+.file-list .path {
+    flex: 1 1 auto;
+    color: var(--text-muted);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.75rem;
+}
+
+/* ---------- Diff view ---------- */
+.diff-view {
+    /* Same 10px splitter clearance as .file-list-scroll: the horizontal
+       scrollbar (long diff lines scroll) is drawn flush against this
+       container's bottom edge, inside the flexlayout splitter's drag
+       hit-zone. height absorbs the margin so the container still totals
+       exactly 100% of the panel. */
+    height: calc(100% - 10px);
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.8rem;
+    text-align: left;
+    background: var(--surface-editor);
+}
+
+.diff-view.empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    opacity: 0.6;
+    font-family: inherit;
+}
+
+.diff-banner {
+    padding: 0.4rem 0.7rem;
+    background: var(--bg-elevated);
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    font-size: 0.78rem;
+    font-family: inherit;
+}
+
+.diff-banner code {
+    background: var(--bg);
+    padding: 0 0.3rem;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
+    font-size: 0.74rem;
+}
+
+.hunk-header {
+    padding: 0.2rem 0.5rem;
+    background: var(--surface-muted);
+    opacity: 0.8;
+}
+
+.diff-line {
+    display: flex;
+    white-space: pre;
+    padding: 0 0.25rem;
+}
+
+.diff-line .line-no {
+    flex: 0 0 auto;
+    width: 3em;
+    text-align: right;
+    opacity: 0.4;
+    padding-right: 0.5em;
+    user-select: none;
+}
+
+.diff-line .marker {
+    flex: 0 0 auto;
+    width: 1em;
+    user-select: none;
+}
+
+.diff-line-add {
+    background: rgba(29, 201, 129, 0.15);
+}
+
+.diff-line-del {
+    background: rgba(232, 70, 58, 0.15);
+}
+
+/* 词级高亮：在 add/del 行背景之上再加深一档，只覆盖真正变化的词。 */
+.diff-line-add .word-changed {
+    background: rgba(29, 201, 129, 0.45);
+    border-radius: 2px;
+}
+
+.diff-line-del .word-changed {
+    background: rgba(232, 70, 58, 0.4);
+    border-radius: 2px;
+}
+
+/* ---------- 比较两个提交 ---------- */
+/* 与 .diff-view 相同的滚动容器，但顶部多了文件列表条。 */
+.compare-view {
+    height: calc(100% - 10px);
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.8rem;
+    text-align: left;
+    background: var(--surface-editor);
+}
+
+.compare-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.3rem 0.7rem;
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--border);
+    font-size: 0.78rem;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.compare-exit {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 4px;
+    padding: 0.1rem 0.5rem;
+    font-size: 0.72rem;
+    cursor: pointer;
+}
+
+.compare-exit:hover {
+    background: var(--surface-muted);
+}
+
+/* ---------- 内置冲突解决器 ---------- */
+/* 宽版 modal：左右两栏对照 + 底部操作行。cf-body 自滚动，
+   modal 本身不再滚动。 */
+.cf-modal {
+    width: min(920px, 92vw);
+    max-height: 86vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.cf-modal h3 {
+    margin-bottom: 0;
+}
+
+/* 全屏模式：铺满整个窗口，正文区获得最大可用高度。 */
+.cf-modal.maximized {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+}
+
+/* 头部“全屏 / 还原”按钮：沿用 modal-close 的外观，放文字标签。 */
+.modal-close.cf-expand {
+    width: auto;
+    padding: 0 0.5rem;
+    font-size: 0.72rem;
+}
+
+.cf-count {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+.cf-subtitle {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    word-break: break-all;
+    margin: 0.25rem 0 0.5rem;
+}
+
+/* 逐块选择模式的工具行：左侧冲突间跳转，右侧批量选择。 */
+.cf-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin: 0 0 0.5rem;
+}
+
+.cf-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.cf-nav button {
+    padding: 0.15rem 0.6rem;
+    font-size: 0.78rem;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+/* 位置指示固定宽度：翻页时数字变化不带动按钮左右跳动。 */
+.cf-nav-pos {
+    min-width: 3.5em;
+    text-align: center;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+}
+
+.cf-batch {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.cf-batch-label {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+}
+
+.cf-batch button {
+    padding: 0.15rem 0.6rem;
+    font-size: 0.78rem;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.cf-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.5rem;
+}
+
+/* 冲突块之间的公共上下文：弱化展示，只提供定位感。 */
+.cf-text {
+    margin: 0.35rem 0.25rem;
+}
+
+.cf-text-label,
+.cf-pane-label {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    margin-bottom: 0.2rem;
+}
+
+.cf-text pre,
+.cf-pane pre,
+.cf-base pre {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.cf-text pre {
+    color: var(--text-muted);
+}
+
+.cf-conflict {
+    margin: 0.6rem 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+/* “上一处/下一处”当前定位到的冲突块。 */
+.cf-conflict.current {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 1px var(--brand);
+}
+
+.cf-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    padding: 0.35rem 0.6rem;
+    background: var(--surface-muted);
+}
+
+.cf-index {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+}
+
+.cf-choices {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.cf-choice {
+    padding: 0.15rem 0.6rem;
+    font-size: 0.78rem;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.cf-choice.active {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: var(--brand-on);
+}
+
+/* 当前（绿）/传入（蓝）两栏，与 diff 行配色同源；未选中一侧压暗。 */
+.cf-panes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
+.cf-pane {
+    padding: 0.4rem 0.6rem;
+    cursor: pointer;
+    opacity: 0.45;
+    transition: opacity 0.12s ease;
+    min-width: 0;
+}
+
+.cf-pane + .cf-pane {
+    border-left: 1px solid var(--border);
+}
+
+.cf-pane.selected {
+    opacity: 1;
+}
+
+.cf-pane.ours.selected {
+    background: rgba(29, 201, 129, 0.1);
+}
+
+.cf-pane.theirs.selected {
+    background: rgba(75, 63, 227, 0.1);
+}
+
+.cf-base {
+    padding: 0.4rem 0.6rem;
+    border-top: 1px dashed var(--border);
+}
+
+.cf-base pre {
+    color: var(--text-muted);
+}
+
+.cf-manual {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    height: 100%;
+}
+
+.cf-warning {
+    padding: 0.4rem 0.6rem;
+    border-left: 3px solid var(--warning);
+    background: color-mix(in srgb, var(--warning) 12%, transparent);
+    border-radius: var(--radius);
+    font-size: 0.8rem;
+}
+
+.cf-textarea {
+    flex: 1;
+    min-height: 40vh;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    resize: vertical;
+    box-sizing: border-box;
+}
+
+.cf-hint {
+    margin: 0.5rem 0 0;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+/* 手动模式下仍带冲突标记保存的二次确认状态（琥珀色警示）。 */
+.modal-actions .primary-btn.cf-armed {
+    background: var(--warning);
+    border-color: var(--warning);
+    color: #332600;
+}
+
+.compare-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    padding: 0.4rem 0.6rem;
+    border-bottom: 1px solid var(--border);
+    font-family: inherit;
+}
+
+.compare-file-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    max-width: 22rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.05rem 0.5rem;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.72rem;
+    cursor: pointer;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.compare-file-chip.selected {
+    border-color: var(--accent, #4b3fe3);
+    background: var(--surface-muted);
+}
+
+.compare-file-chip:hover {
+    background: var(--surface-muted);
+}
+
+.compare-file-status {
+    flex: 0 0 auto;
+    opacity: 0.65;
+    font-size: 0.68rem;
+}
+
+.compare-file-path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 嵌入比较视图的 DiffView：不做独立滚动，跟随外层滚动。 */
+.diff-view-embedded {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.8rem;
+    text-align: left;
+    background: var(--surface-editor);
+    flex: 1;
+    min-height: 0;
+}
+
+.diff-view-embedded.empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.6;
+    font-family: inherit;
+    padding: 1.5rem 0;
+}
+
+/* ---------- Activity log ---------- */
+.activity-log-panel {
+    height: 100%;
+    overflow-y: auto;
+    padding: 0.4rem 0.75rem;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.75rem;
+}
+
+.log-line {
+    padding: 0.25rem 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.log-time {
+    color: var(--text-muted);
+    margin-right: 0.6rem;
+}
+
+/* ---------- Commit graph (virtualized: canvas overlay + separately-scrolling row list) ---------- */
+.commit-graph-view {
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    background: var(--surface-editor);
+}
+
+/* 提交历史过滤条：悬在图顶部，不随滚动。 */
+.commit-graph-filter-bar {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.6rem;
+    background: var(--surface-panel);
+    border-bottom: 1px solid var(--border);
+}
+
+.commit-graph-filter-input {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.8rem;
+    padding: 0.2rem 0.5rem;
+}
+
+.commit-graph-filter-mode {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--text-dim, #888);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.commit-graph-filter-clear {
+    font-size: 0.75rem;
+    padding: 0.15rem 0.6rem;
+}
+
+.commit-graph-canvas-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.commit-graph-scroll-inner {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+}
+
+.commit-graph-spacer {
+    position: relative;
+}
+
+.commit-graph-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0 0.75rem;
+    cursor: pointer;
+    white-space: nowrap;
+    font-size: 0.8rem;
+    right: 0;
+}
+
+.commit-graph-row:hover {
+    background: var(--surface-muted);
+}
+
+.commit-graph-row.selected {
+    background: var(--brand-soft);
+    color: var(--brand-text);
+}
+
+/* 比较基准行：淡蓝背景 + 左侧竖条，一眼可辨。 */
+.commit-graph-row.compare-base {
+    background: rgba(75, 63, 227, 0.1);
+    box-shadow: inset 3px 0 0 rgba(75, 63, 227, 0.7);
+}
+
+.commit-graph-row.compare-base:hover {
+    background: rgba(75, 63, 227, 0.16);
+}
+
+/* 基准行行首的 ⇄ 徽章，与分支/标签 chip 同为药丸形。 */
+.commit-compare-base-chip {
+    flex: 0 0 auto;
+    font-size: 0.65rem;
+    color: #4b3fe3;
+    background: rgba(75, 63, 227, 0.12);
+    border: 1px solid rgba(75, 63, 227, 0.45);
+    padding: 0 6px;
+    border-radius: 999px;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+[data-theme='dark'] .commit-compare-base-chip {
+    color: #b3abff;
+    background: rgba(75, 63, 227, 0.25);
+    border-color: rgba(75, 63, 227, 0.55);
+}
+
+.commit-subject {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Tag chips on commit-graph rows. Amber family (distinct from the blue
+   branch badges in the branch tree) — the classic git GUI convention. */
+.commit-tag {
+    flex: 0 0 auto;
+    font-size: 0.65rem;
+    color: #9a6b1f;
+    background: rgba(239, 170, 23, 0.16);
+    border: 1px solid rgba(239, 170, 23, 0.45);
+    padding: 0 6px;
+    border-radius: 999px;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+[data-theme='dark'] .commit-tag {
+    color: #efc36a;
+    background: rgba(239, 170, 23, 0.14);
+    border-color: rgba(239, 170, 23, 0.35);
+}
+
+/* Branch chips on commit-graph rows: green for local branch tips, muted
+   purple for remote-tracking tips — matching the tag chips' pill shape so
+   the row reads "dev  tag  origin/dev  subject". */
+.commit-ref {
+    flex: 0 0 auto;
+    font-size: 0.65rem;
+    padding: 0 6px;
+    border-radius: 999px;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.commit-ref-local {
+    color: #1e7a4f;
+    background: rgba(29, 201, 129, 0.14);
+    border: 1px solid rgba(29, 201, 129, 0.45);
+}
+
+.commit-ref-remote {
+    color: #7c5cd6;
+    background: rgba(198, 120, 221, 0.13);
+    border: 1px solid rgba(198, 120, 221, 0.4);
+}
+
+[data-theme='dark'] .commit-ref-local {
+    color: #7fe0b0;
+    background: rgba(29, 201, 129, 0.14);
+    border-color: rgba(29, 201, 129, 0.35);
+}
+
+[data-theme='dark'] .commit-ref-remote {
+    color: #d5b3f5;
+    background: rgba(198, 120, 221, 0.14);
+    border-color: rgba(198, 120, 221, 0.32);
+}
+
+.commit-meta {
+    flex: 0 0 auto;
+    opacity: 0.6;
+    font-size: 0.72rem;
+}
+
+.commit-sha {
+    flex: 0 0 auto;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.7rem;
+    opacity: 0.5;
+}
+
+/* ---------- Commit detail panel ---------- */
+.commit-detail-panel {
+    height: 100%;
+    overflow-y: auto;
+    font-size: 0.8rem;
+}
+
+.commit-detail-header {
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.commit-detail-sha {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.72rem;
+    opacity: 0.6;
+    margin-bottom: 0.3rem;
+    word-break: break-all;
+}
+
+.commit-detail-subject {
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+}
+
+.commit-detail-body {
+    white-space: pre-wrap;
+    opacity: 0.85;
+    font-size: 0.78rem;
+    margin-bottom: 0.6rem;
+}
+
+.commit-detail-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.72rem;
+    opacity: 0.7;
+}
+
+.commit-detail-file .tree-row-main {
+    font-size: 0.78rem;
+}
+
+.file-stat-added {
+    color: var(--success);
+    font-size: 0.72rem;
+    margin-left: auto;
+}
+
+.file-stat-deleted {
+    color: var(--danger);
+    font-size: 0.72rem;
+}
+
+.file-stat-binary {
+    opacity: 0.5;
+    font-size: 0.72rem;
+    margin-left: auto;
+}
+
+/* ---------- 凭据与 SSH 密钥 ---------- */
+/* 管理弹窗比普通 modal 更宽（表单是四列栅格），并放宽高度上限。 */
+.credentials-modal {
+    min-width: 560px;
+    width: 640px;
+    max-width: 90vw;
+    max-height: 82vh;
+}
+
+.credentials-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 9rem;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.credentials-list li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.78rem;
+}
+
+.credentials-list li + li {
+    border-top: 1px solid var(--border);
+}
+
+/* 行内两个可伸缩文本：主机名权重高、用户名/类型居灰，都带省略号。 */
+.cred-host {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+.cred-user {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}
+
+/* 新增/生成表单：主机、用户名、密码、按钮一行。栅格让输入框均分；
+   按钮由全局 nowrap 规则保底不换行，输入框可收缩。 */
+.credentials-add-form {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr auto;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+/* 认证失败自动弹出的输入框：窄一些，聚焦单条凭据。 */
+.auth-prompt-modal {
+    min-width: 420px;
+    max-width: 560px;
+}
+
+/* 失败详情（stderr 摘要）：等宽小字号 + 限高滚动，长输出不撑爆弹窗。
+   与 .detail 同特异性，靠文件顺序覆盖 margin/字号。 */
+.auth-prompt-stderr {
+    max-width: 100%;
+    max-height: 6rem;
+    overflow: auto;
+    margin: 0.25rem 0 0;
+    font-size: 0.7rem;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    opacity: 0.55;
+}
+
+/* 重试后仍被拒绝时的提示行：与普通 hint 区分，用 danger 色。 */
+.auth-rejected {
+    color: var(--danger);
+}
+
+/* ===== 外部合并工具配置弹窗（工具菜单入口） ===== */
+.mt-modal {
+    width: min(480px, 92vw);
+}
+
+.mt-hint {
+    margin: 0 0 0.75rem;
+    font-size: 0.78rem;
+    line-height: 1.55;
+    opacity: 0.7;
+}
+
+.mt-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    cursor: pointer;
+}
+
+.mt-option:hover {
+    background: rgba(128, 128, 128, 0.12);
+}
+
+.mt-option input[type='radio'] {
+    margin-top: 0.22rem;
+    accent-color: var(--brand);
+    flex: none;
+}
+
+.mt-name {
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.mt-desc {
+    font-size: 0.72rem;
+    opacity: 0.65;
+    margin-top: 0.15rem;
+    line-height: 1.45;
+    word-break: break-all;
+}
+
+.mt-custom {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.5rem 0 0 1.9rem;
+}

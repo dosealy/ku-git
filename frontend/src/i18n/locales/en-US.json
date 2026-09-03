@@ -1,0 +1,237 @@
+{
+  "app": {
+    "name": "fast-git",
+    "tagline": "A faster, lighter, friendlier Git client"
+  },
+  "common": {
+    "ok": "OK",
+    "cancel": "Cancel",
+    "save": "Save",
+    "close": "Close",
+    "yes": "Yes",
+    "no": "No",
+    "retry": "Retry",
+    "loading": "Loading…",
+    "search": "Search",
+    "more": "More",
+    "copy": "Copy",
+    "open": "Open",
+    "delete": "Delete",
+    "rename": "Rename",
+    "create": "Create",
+    "settings": "Settings",
+    "help": "Help"
+  },
+  "shell": {
+    "menu": {
+      "file": "File",
+      "edit": "Edit",
+      "view": "View",
+      "repository": "Repository",
+      "branch": "Branch",
+      "tools": "Tools",
+      "help": "Help"
+    },
+    "panels": {
+      "repos": "Repos",
+      "branches": "Branches",
+      "worktree": "Worktrees",
+      "stage": "Files",
+      "diff": "Diff",
+      "graph": "History",
+      "commitDetail": "Commit detail"
+    },
+    "unknownPanel": "Unknown panel",
+    "renderError": "Failed to render component"
+  },
+  "menu": {
+    "file": {
+      "editGitignore": "Edit .gitignore…",
+      "openInExplorer": "Open repository in Explorer",
+      "quit": "Quit"
+    },
+    "repo": {
+      "add": "Add repository…",
+      "clone": "Clone repository…",
+      "addRemote": "Add remote…",
+      "refresh": "Refresh status"
+    },
+    "view": {
+      "repos": "Show repos",
+      "branches": "Show branches",
+      "worktree": "Show worktrees",
+      "stage": "Show files",
+      "graph": "Show history",
+      "diff": "Show diff",
+      "commitDetail": "Show commit detail",
+      "toggleTheme": "Toggle theme",
+      "resetLayout": "Reset panel layout"
+    },
+    "tools": {
+      "credentials": "Credentials & SSH keys…",
+      "mergeTool": "External merge tool…"
+    },
+    "help": {
+      "checkUpdate": "Check for updates…",
+      "about": "About fast-git"
+    },
+    "disabled": {
+      "noRepo": "Open a repository first",
+      "cloneBusy": "A clone is already running"
+    },
+    "errors": {
+      "openExplorer": "Failed to open Explorer"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "languageDesc": "UI language. Takes effect immediately.",
+    "theme": "Theme",
+    "themeDesc": "Light / Dark / Follow system.",
+    "telemetry": "Anonymous usage stats",
+    "telemetryDesc": "Help us understand which features are used so we can improve them."
+  },
+  "update": {
+    "available": "New version available",
+    "currentVersion": "Current",
+    "latestVersion": "Latest",
+    "download": "Download & install",
+    "later": "Later",
+    "changelog": "What's new",
+    "checking": "Checking for updates…",
+    "upToDate": "You're up to date",
+    "error": "Update check failed",
+    "downloading": "Downloading…",
+    "ready": "Update ready — restart to apply"
+  },
+  "toolbar": {
+    "addRepo": "Add repository",
+    "refresh": "Refresh",
+    "pull": "Pull",
+    "push": "Push",
+    "fetch": "Fetch",
+    "pullVerb": "Pull",
+    "pushVerb": "Push",
+    "fetchVerb": "Fetch",
+    "stageSelected": "Stage selected files",
+    "unstageSelected": "Unstage selected files",
+    "ignoreSelected": "Ignore selected (add to .gitignore)",
+    "discardSelected": "Discard selected changes",
+    "deleteSelected": "Delete selected files",
+    "commit": "Commit",
+    "stageText": "Stage",
+    "unstageText": "Unstage",
+    "ignoreText": "Ignore",
+    "discardText": "Discard",
+    "deleteText": "Delete",
+    "commitText": "Commit",
+    "mergeText": "Merge",
+    "abortText": "Abort",
+    "abortMerge": "Abort merge",
+    "abortMergeTitle": "Abort merge?",
+    "abortMergeBody": "This discards any uncommitted merge contents.",
+    "abortMergeConfirm": "Abort",
+    "mergeHint": {
+      "noRepo": "Open a repository first",
+      "alreadyMerging": "Already merging — use Abort to end it",
+      "sameSource": "Source and target are the same",
+      "ready": "Merge {{source}} into current branch {{target}}"
+    }
+  },
+  "log": {
+    "opDone": "{{op}} done",
+    "opFailed": "{{op}} failed: {{error}}",
+    "selectSourceBranch": "Click a source branch in the branch tree first",
+    "noHeadBranch": "Current repository has no HEAD branch to merge into",
+    "sourceEqualsTarget": "Source and target are both {{name}}; nothing to merge",
+    "mergeInto": "Merge {{source}} into {{target}}"
+  },
+  "toast": {
+    "saved": "Saved",
+    "copied": "Copied",
+    "operationFailed": "Operation failed",
+    "operationSucceeded": "Operation succeeded"
+  },
+  "stage": {
+    "title": "Staged changes",
+    "stage": "Stage",
+    "unstage": "Unstage",
+    "discard": "Discard",
+    "selectAll": "Select all",
+    "noChanges": "No changes",
+    "files": "{{count}} files",
+    "lines": "{{count}} lines"
+  },
+  "commit": {
+    "title": "Commit",
+    "message": "Commit message",
+    "messagePlaceholder": "Describe this change…",
+    "commit": "Commit",
+    "amend": "Amend previous",
+    "noStaged": "No staged changes",
+    "emptyMessage": "Commit message cannot be empty"
+  },
+  "branch": {
+    "new": "New branch",
+    "switch": "Switch",
+    "merge": "Merge",
+    "delete": "Delete",
+    "rename": "Rename",
+    "alreadyExists": "Branch already exists",
+    "notMerged": "Branch is not merged. Delete anyway?"
+  },
+  "clone": {
+    "title": "Clone repository",
+    "url": "Remote URL",
+    "directory": "Destination directory",
+    "branch": "Branch (optional)",
+    "depth": "Depth (optional)",
+    "recursive": "Recurse into submodules",
+    "clone": "Clone",
+    "inProgress": "Cloning…"
+  },
+  "dialog": {
+    "addRemote": {
+      "title": "Add remote",
+      "name": "Name",
+      "namePlaceholder": "e.g. origin",
+      "url": "URL",
+      "urlPlaceholder": "https://github.com/user/repo.git",
+      "submit": "Add",
+      "added": "Added remote {{name}}",
+      "swapHint": "Name and URL look swapped (the name should be a short alias like origin).",
+      "swap": "Swap name and URL",
+      "nameIsUrl": "The name cannot be a URL. Enter a remote name such as origin.",
+      "badName": "The name can only contain letters, digits and . _ -"
+    }
+  },
+  "auth": {
+    "title": "Authentication",
+    "username": "Username",
+    "password": "Password",
+    "token": "Personal access token",
+    "save": "Remember credentials",
+    "submit": "Submit",
+    "cancelled": "Cancelled"
+  },
+  "status": {
+    "ahead": "{{count}} ahead",
+    "behind": "{{count}} behind",
+    "diverged": "{{ahead}} ahead, {{behind}} behind",
+    "synced": "In sync",
+    "merging": "⚠ Merging",
+    "rebasing": "⚠ Rebasing"
+  },
+  "errors": {
+    "generic": "Something went wrong",
+    "noRepoOpen": "No repository open",
+    "notARepo": "Not a Git repository",
+    "network": "Network error",
+    "authFailed": "Authentication failed",
+    "mergeConflict": "Merge conflict",
+    "nonFastForward": "Remote has new changes — pull first",
+    "checkoutConflict": "Local changes would be overwritten",
+    "branchNotMerged": "Branch is not merged"
+  }
+}

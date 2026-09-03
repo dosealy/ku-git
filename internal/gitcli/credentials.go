@@ -1,0 +1,260 @@
+package gitcli
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// CredentialEntry is one stored credential, keyed by host (protocol
+// optional). Password is DPAPI-encrypted at rest (see
+// credentials_windows.go): the JSON file alone is useless to another
+// user/machine, and never leaves the user's config directory.
+type CredentialEntry struct {
+	Protocol string `json:"protocol,omitempty"` // "https"/"http"; empty = match any
+	Host     string `json:"host"`
+	Username string `json:"username"`
+	Password string `json:"password"` // DPAPI-encrypted, base64
+}
+
+// CredentialInfo is the frontend-safe view of an entry (no secret).
+type CredentialInfo struct {
+	Protocol string `json:"protocol,omitempty"`
+	Host     string `json:"host"`
+	Username string `json:"username"`
+}
+
+// credentialsFile returns the store path. It intentionally shares the
+// FASTGIT_CONFIG_DIR override (and the default <user-config>/fast-git
+// location) with appstate, so test runs get an isolated store too.
+func credentialsFile() (string, error) {
+	dir := os.Getenv("FASTGIT_CONFIG_DIR")
+	if dir == "" {
+		var err error
+		dir, err = os.UserConfigDir()
+		if err != nil {
+			return "", err
+		}
+		dir = filepath.Join(dir, "fast-git")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "credentials.json"), nil
+}
+
+type credentialStore struct {
+	Credentials []CredentialEntry `json:"credentials"`
+}
+
+// loadCredentials reads the store; a missing file is an empty store.
+func loadCredentials() (credentialStore, error) {
+	path, err := credentialsFile()
+	if err != nil {
+		return credentialStore{}, err
+	}
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return credentialStore{}, nil
+	}
+	if err != nil {
+		return credentialStore{}, err
+	}
+	var store credentialStore
+	if err := json.Unmarshal(data, &store); err != nil {
+		return credentialStore{}, fmt.Errorf("凭据存储损坏: %w", err)
+	}
+	return store, nil
+}
+
+// saveCredentialsWrite writes atomically (temp file + rename) so a
+// concurrent reader - or a crash mid-write - never sees a half-written
+// store. The credentials helper runs as its own process, so file-level
+// atomicity is the only cross-process guarantee we get.
+func saveCredentialsWrite(store credentialStore) error {
+	path, err := credentialsFile()
+	if err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(store, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// entryMatches reports whether entry answers a query for
+// protocol+host. An entry without protocol matches any protocol
+// (forward-compatible with e.g. a store written by an older version).
+func entryMatches(e CredentialEntry, protocol, host string) bool {
+	if e.Host != host {
+		return false
+	}
+	if e.Protocol != "" && protocol != "" && e.Protocol != protocol {
+		return false
+	}
+	return true
+}
+
+// SaveCredential encrypts password (DPAPI) and upserts the entry for
+// host, replacing any existing entry for the same host+username.
+func SaveCredential(protocol, host, username, password string) error {
+	if host == "" {
+		return fmt.Errorf("host 不能为空")
+	}
+	enc, err := encryptSecret(password)
+	if err != nil {
+		return fmt.Errorf("加密失败: %w", err)
+	}
+	store, err := loadCredentials()
+	if err != nil {
+		return err
+	}
+	entry := CredentialEntry{Protocol: protocol, Host: host, Username: username, Password: enc}
+	replaced := false
+	for i := range store.Credentials {
+		if entryMatches(store.Credentials[i], protocol, host) && store.Credentials[i].Username == username {
+			store.Credentials[i] = entry
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		store.Credentials = append(store.Credentials, entry)
+	}
+	return saveCredentialsWrite(store)
+}
+
+// LookupCredential decrypts and returns the stored credential for
+// host. ok=false when nothing is stored.
+func LookupCredential(protocol, host string) (username, password string, ok bool, err error) {
+	store, err := loadCredentials()
+	if err != nil {
+		return "", "", false, err
+	}
+	for _, e := range store.Credentials {
+		if entryMatches(e, protocol, host) {
+			plain, derr := decryptSecret(e.Password)
+			if derr != nil {
+				return "", "", false, fmt.Errorf("解密失败: %w", derr)
+			}
+			return e.Username, plain, true, nil
+		}
+	}
+	return "", "", false, nil
+}
+
+// DeleteCredential removes every entry matching protocol+host (an
+// empty protocol removes all protocols for the host). Returns whether
+// anything was removed.
+func DeleteCredential(protocol, host string) (bool, error) {
+	store, err := loadCredentials()
+	if err != nil {
+		return false, err
+	}
+	kept := store.Credentials[:0]
+	removed := false
+	for _, e := range store.Credentials {
+		if entryMatches(e, protocol, host) {
+			removed = true
+			continue
+		}
+		kept = append(kept, e)
+	}
+	if !removed {
+		return false, nil
+	}
+	store.Credentials = kept
+	return true, saveCredentialsWrite(store)
+}
+
+// ListCredentialInfos lists entries without secrets for the
+// management dialog.
+func ListCredentialInfos() ([]CredentialInfo, error) {
+	store, err := loadCredentials()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CredentialInfo, 0, len(store.Credentials))
+	for _, e := range store.Credentials {
+		out = append(out, CredentialInfo{Protocol: e.Protocol, Host: e.Host, Username: e.Username})
+	}
+	return out, nil
+}
+
+// --- git credential helper protocol ---
+//
+// git invokes `<helper> get|store|erase` and speaks a line protocol on
+// stdin/stdout: "key=value" lines terminated by a blank line (or EOF).
+// Keys we care about: protocol, host, username, password. On `get` we
+// print username/password for stdout when we have them; `store` saves
+// the provided credential (git calls it after a *successful* auth, so
+// credentials captured by other helpers/GCM flow into our store too);
+// `erase` removes ours (git calls it when auth with a helper-supplied
+// credential failed - built-in invalidation of stale secrets).
+//
+// See RunCredentialHelper for the CLI entry point wiring in main.go.
+
+// readCredentialRequest parses stdin until blank line / EOF.
+func readCredentialRequest(r io.Reader) map[string]string {
+	kv := map[string]string{}
+	scanner := bufio.NewScanner(r)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			break
+		}
+		if k, v, ok := strings.Cut(line, "="); ok {
+			kv[k] = v
+		}
+	}
+	return kv
+}
+
+// RunCredentialHelper implements the git credential helper protocol
+// for op ("get", "store", "erase"). It is what main.go dispatches to
+// when git re-invokes our own executable as a helper; errors are
+// returned as process stderr / exit code by the caller.
+func RunCredentialHelper(op string) error {
+	kv := readCredentialRequest(os.Stdin)
+	host := kv["host"]
+	protocol := kv["protocol"]
+	switch op {
+	case "get":
+		username, password, ok, err := LookupCredential(protocol, host)
+		if err != nil {
+			return err
+		}
+		if ok {
+			fmt.Printf("username=%s\n", username)
+			fmt.Printf("password=%s\n", password)
+		}
+		// Printing nothing means "no credential"; git moves on to the
+		// next helper in the chain (typically GCM) or fails with a
+		// terminal-prompt error, which our auth:failed event catches.
+		return nil
+	case "store":
+		if host == "" || kv["username"] == "" {
+			// git only invokes store with a complete credential; a
+			// partial one is nothing to persist.
+			return nil
+		}
+		return SaveCredential(protocol, host, kv["username"], kv["password"])
+	case "erase":
+		if host == "" {
+			return nil
+		}
+		_, err := DeleteCredential(protocol, host)
+		return err
+	default:
+		return fmt.Errorf("未知的凭据助手操作: %s", op)
+	}
+}
