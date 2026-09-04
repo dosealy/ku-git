@@ -108,8 +108,8 @@ export function MenuBar({gitVersion}: {gitVersion: string}) {
         // Reset in-memory and persisted layout without reloading the page:
         // a full page reload in the Wails WebView2 host occasionally leaves
         // the Wails JS bridge mid-init, which then wedges the app on the
-        // "正在检测 git 环境…" screen until the user kills and restarts
-        // the process. Replacing the model in place lets flexlayout
+        // "正在检测 git 环境…" screen until the user kills and restarts the
+        // process. Replacing the model in place lets flexlayout
         // re-render the default layout immediately.
         setModel(Model.fromJson(defaultLayout));
         try {
@@ -196,7 +196,6 @@ export function MenuBar({gitVersion}: {gitVersion: string}) {
         {
             label: t('shell.menu.help'),
             items: [
-                {label: t('menu.help.checkUpdate'), onClick: () => setShowAbout(true)},
                 {label: t('menu.help.about'), onClick: () => setShowAbout(true)},
             ],
         },

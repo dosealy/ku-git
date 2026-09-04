@@ -25,6 +25,17 @@ import (
 // branch != "" adds `--branch <branch> --single-branch` (clone only that
 // branch); depth > 0 adds `--depth N` (shallow clone).
 func (r *Runner) Clone(ctx context.Context, parentDir, url, name, branch string, depth int, recursive bool, onLine func(string)) error {
+	if err := validateRemoteURL(url); err != nil {
+		return err
+	}
+	if branch != "" {
+		if err := validateRefArg("分支名", branch); err != nil {
+			return err
+		}
+	}
+	if depth < 0 {
+		return fmt.Errorf("克隆深度不能为负数")
+	}
 	if name == "" {
 		name = DeriveCloneName(url)
 	}
@@ -46,7 +57,9 @@ func (r *Runner) Clone(ctx context.Context, parentDir, url, name, branch string,
 	if depth > 0 {
 		args = append(args, "--depth", fmt.Sprintf("%d", depth))
 	}
-	args = append(args, url, filepath.Join(parentDir, name))
+	// "--" stops option parsing: even if a "-"-leading URL somehow got
+	// past validateRemoteURL, git treats it as the repository, not a flag.
+	args = append(args, "--", url, filepath.Join(parentDir, name))
 	_, err := r.RunAsUserWithProgress(ctx, "", onLine, args...)
 	return err
 }
@@ -68,10 +81,13 @@ func (r *Runner) Clone(ctx context.Context, parentDir, url, name, branch string,
 // authentication-required URL fails fast instead of hanging the wizard
 // on an invisible prompt.
 func (r *Runner) ListRemoteBranches(ctx context.Context, url string) (branches []string, defaultBranch string, err error) {
+	if err := validateRemoteURL(url); err != nil {
+		return nil, "", err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	head, err := r.RunAsUser(ctx, "", "ls-remote", "--symref", url, "HEAD")
+	head, err := r.RunAsUser(ctx, "", "ls-remote", "--symref", "--", url, "HEAD")
 	if err != nil {
 		return nil, "", err
 	}
@@ -85,7 +101,7 @@ func (r *Runner) ListRemoteBranches(ctx context.Context, url string) (branches [
 		}
 	}
 
-	res, err := r.RunAsUser(ctx, "", "ls-remote", "--heads", url)
+	res, err := r.RunAsUser(ctx, "", "ls-remote", "--heads", "--", url)
 	if err != nil {
 		// The HEAD query succeeded but --heads failed (or vice versa on a
 		// flaky connection): still surface what we have rather than failing
@@ -113,7 +129,7 @@ func (r *Runner) ListRemoteBranches(ctx context.Context, url string) (branches [
 }
 
 // DeriveCloneName guesses the directory name git would create when
-// cloning url, e.g. "https://host/user/fast-git.git" -> "fast-git".
+// cloning url, e.g. "https://host/user/kugit.git" -> "kugit".
 // Trailing slashes are ignored and .git is stripped; an unparseable URL
 // yields "" (the caller shows a plain text hint instead of a wrong guess).
 func DeriveCloneName(url string) string {

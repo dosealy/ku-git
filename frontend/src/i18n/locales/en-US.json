@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "fast-git",
+    "name": "KuGit",
     "tagline": "A faster, lighter, friendlier Git client"
   },
   "common": {
@@ -72,8 +72,7 @@
       "mergeTool": "External merge tool…"
     },
     "help": {
-      "checkUpdate": "Check for updates…",
-      "about": "About fast-git"
+      "about": "About KuGit"
     },
     "disabled": {
       "noRepo": "Open a repository first",
@@ -89,17 +88,27 @@
     "telemetry": "Anonymous usage stats",
     "telemetryDesc": "Help us understand which features are used so we can improve them."
   },
+  "about": {
+    "title": "About KuGit",
+    "version": "Version {{version}}",
+    "tierPro": "Pro",
+    "tierCommunity": "Community Edition",
+    "tierPreview": "Community Edition (Preview — all features available)"
+  },
   "update": {
+    "check": "Check for updates",
     "available": "New version available",
-    "currentVersion": "Current",
     "latestVersion": "Latest",
+    "size": "Size: {{size}}",
     "download": "Download & install",
+    "apply": "Restart & install",
     "later": "Later",
     "changelog": "What's new",
     "checking": "Checking for updates…",
     "upToDate": "You're up to date",
-    "error": "Update check failed",
+    "error": "Update check failed, please try again later",
     "downloading": "Downloading…",
+    "applying": "Installing…",
     "ready": "Update ready — restart to apply"
   },
   "toolbar": {

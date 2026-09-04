@@ -1,4 +1,4 @@
-module fast-git
+module kugit
 
 go 1.25.0
 

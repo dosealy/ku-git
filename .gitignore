@@ -34,6 +34,14 @@ frontend/wailsjs/go/main/
 frontend/package.json.md5
 
 
+# Release signing --------------------------------------------------------------
+# The Ed25519 private key used by build/publish.ps1 to sign installers.
+# NEVER commit this — the matching public key is embedded in the client
+# (internal/updater). Store the real key in a secrets manager / offline.
+build/.release-signing-key
+*.release-signing-key
+
+
 # Local-only data & scratch ---------------------------------------------------
 # Generated during `go test` and integration runs.
 .testdata/

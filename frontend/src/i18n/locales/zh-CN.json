@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "fast-git",
+    "name": "KuGit",
     "tagline": "更快、更轻、更顺手的 Git 客户端"
   },
   "common": {
@@ -72,8 +72,7 @@
       "mergeTool": "外部合并工具…"
     },
     "help": {
-      "checkUpdate": "检查更新…",
-      "about": "关于 fast-git"
+      "about": "关于 KuGit"
     },
     "disabled": {
       "noRepo": "请先在仓库面板选中一个仓库",
@@ -89,17 +88,27 @@
     "telemetry": "匿名使用统计",
     "telemetryDesc": "帮助我们了解哪些功能被使用，以便改进。"
   },
+  "about": {
+    "title": "关于 KuGit",
+    "version": "版本 {{version}}",
+    "tierPro": "专业版",
+    "tierCommunity": "社区版",
+    "tierPreview": "社区版（预览模式 — 全功能可用）"
+  },
   "update": {
+    "check": "检查更新",
     "available": "新版本可用",
-    "currentVersion": "当前版本",
     "latestVersion": "最新版本",
+    "size": "大小：{{size}}",
     "download": "下载并安装",
+    "apply": "重启并安装",
     "later": "稍后",
     "changelog": "更新内容",
     "checking": "正在检查更新…",
     "upToDate": "已是最新版本",
-    "error": "检查更新失败",
+    "error": "检查更新失败，请稍后重试",
     "downloading": "正在下载…",
+    "applying": "正在安装…",
     "ready": "更新已就绪，重启后生效"
   },
   "toolbar": {

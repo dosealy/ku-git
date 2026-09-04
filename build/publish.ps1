@@ -1,5 +1,5 @@
 #!/usr/bin/env pwsh
-# build/publish.ps1 — one-shot release publisher for fast-git.
+# build/publish.ps1 — one-shot release publisher for KuGit.
 #
 # Usage:
 #   pwsh build/publish.ps1 -Version 0.1.0 [-Notes "fix: ..."] [-Mandatory] [-DataDir ./data]
@@ -9,7 +9,7 @@
 #   2. wails build windows/amd64 with -ldflags injecting the version.
 #   3. Compute sha256 of the produced installer.
 #   4. Copy the file into $DataDir/uploads/ using the canonical name
-#      fast-git-setup-{ver}-windows-amd64.exe.
+#      KuGit-setup-{ver}-windows-amd64.exe.
 #   5. Prepend a new entry to cmd/server/releases.json so /updates/latest
 #      picks it up on the next request (no server restart needed).
 #   6. (Optional) rsync $DataDir + releases.json to a remote via
@@ -40,6 +40,9 @@ param(
 
     [Parameter(Mandatory = $false)]
     [string]$UploadsDir = "",  # if empty, defaults to "$DataDir/uploads"
+
+    [Parameter(Mandatory = $false)]
+    [string]$SigningKey = "build/.release-signing-key"  # base64 Ed25519 private key; must match updater.ReleasePublicKeyB64
 )
 
 $ErrorActionPreference = "Stop"
@@ -70,16 +73,16 @@ if (-not (Get-Command wails -ErrorAction SilentlyContinue)) {
 # 1. Build
 # -----------------------------------------------------------------------------
 
-Write-Host "==> Building fast-git's Windows installer (version $Version)..." -ForegroundColor Cyan
+Write-Host "==> Building KuGit's Windows installer (version $Version)..." -ForegroundColor Cyan
 
 $ldflags = "-s -w -X main.version=$Version"
 wails build -platform windows/amd64 -ldflags $ldflags -clean
 if ($LASTEXITCODE -ne 0) { throw "wails build failed" }
 
-$builtExe = "build/bin/fast-git-setup.exe"
+$builtExe = "build/bin/KuGit-setup.exe"
 if (-not (Test-Path $builtExe)) {
-    # Some wails versions emit fast-git.exe instead of fast-git-setup.exe.
-    $alt = "build/bin/fast-git.exe"
+    # Some wails versions emit KuGit.exe instead of KuGit-setup.exe.
+    $alt = "build/bin/KuGit.exe"
     if (Test-Path $alt) { $builtExe = $alt }
     else { throw "build output not found at $builtExe (or $alt)" }
 }
@@ -92,11 +95,35 @@ $sha256 = (Get-FileHash -Path $builtExe -Algorithm SHA256).Hash.ToLower()
 Write-Host "==> sha256 = $sha256" -ForegroundColor Green
 
 # -----------------------------------------------------------------------------
+# 2b. Ed25519 signature — the real integrity anchor for auto-update. The
+#     client refuses to apply an installer whose signature doesn't verify
+#     against its embedded public key, so an unsigned release is useless.
+# -----------------------------------------------------------------------------
+
+if (-not (Test-Path $SigningKey)) {
+    throw @"
+Signing key not found at '$SigningKey'.
+Generate one and record the PUBLIC half in internal/updater (ReleasePublicKeyB64):
+
+    go run ./build/sign            # (add a -genkey path to sign/main.go) — or:
+    # quick one-off:
+    #   [Ed25519] keypair → store the base64 private key in $SigningKey,
+    #   put the base64 public key in internal/updater/updater.go
+Then keep $SigningKey OUT of git (it is already .gitignored).
+"@
+}
+
+$sig = & go run ./build/sign -key $SigningKey -in $builtExe
+if ($LASTEXITCODE -ne 0 -or -not $sig) { throw "signing failed" }
+$sig = $sig.Trim()
+Write-Host "==> ed25519 sig = $sig" -ForegroundColor Green
+
+# -----------------------------------------------------------------------------
 # 3. Stage upload
 # -----------------------------------------------------------------------------
 
 New-Item -ItemType Directory -Force -Path $UploadsDir | Out-Null
-$artifactName = "fast-git-setup-$Version-windows-amd64.exe"
+$artifactName = "KuGit-setup-$Version-windows-amd64.exe"
 $artifactPath = Join-Path $UploadsDir $artifactName
 Copy-Item -Path $builtExe -Destination $artifactPath -Force
 $size = (Get-Item $artifactPath).Length
@@ -130,6 +157,7 @@ $newEntry = [ordered]@{
             arch   = "amd64"
             url    = ""
             sha256 = $sha256
+            sig    = $sig
             size   = $size
         }
     )

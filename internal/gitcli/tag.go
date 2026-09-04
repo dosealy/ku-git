@@ -2,6 +2,7 @@ package gitcli
 
 import (
 	"context"
+	"fmt"
 	"strings"
 )
 
@@ -55,32 +56,53 @@ func (r *Runner) ListTags(ctx context.Context, dir string) ([]Tag, error) {
 // created annotated (`git tag -a -m <message> <name> <target>`); otherwise
 // it's a lightweight tag (`git tag <name> <target>`).
 func (r *Runner) CreateTag(ctx context.Context, dir, name, target, message string) error {
+	if err := validateRefArg("标签名", name); err != nil {
+		return err
+	}
+	if err := validateOptionalRefArg("目标提交", target); err != nil {
+		return err
+	}
+	if strings.ContainsAny(message, "\x00") {
+		return fmt.Errorf("标签说明包含非法字符")
+	}
 	if target == "" {
 		target = "HEAD"
 	}
 	if message != "" {
-		_, err := r.RunAsUser(ctx, dir, "tag", "-a", name, target, "-m", message)
+		_, err := r.RunAsUser(ctx, dir, "tag", "-a", "-m", message, "--", name, target)
 		return err
 	}
-	_, err := r.RunAsUser(ctx, dir, "tag", name, target)
+	_, err := r.RunAsUser(ctx, dir, "tag", "--", name, target)
 	return err
 }
 
 // DeleteTag removes a local tag (`git tag -d <name>`).
 func (r *Runner) DeleteTag(ctx context.Context, dir, name string) error {
-	_, err := r.RunAsUser(ctx, dir, "tag", "-d", name)
+	if err := validateRefArg("标签名", name); err != nil {
+		return err
+	}
+	_, err := r.RunAsUser(ctx, dir, "tag", "-d", "--", name)
 	return err
 }
 
 // PushTag pushes a single tag to the given remote (`git push <remote> <tag>`).
 // To push all tags at once, callers can iterate or use PushAllTags.
 func (r *Runner) PushTag(ctx context.Context, dir, remote, name string, onLine func(string)) error {
-	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "push", remote, name)
+	if err := validateRefArg("远程名", remote); err != nil {
+		return err
+	}
+	if err := validateRefArg("标签名", name); err != nil {
+		return err
+	}
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "push", "--", remote, "refs/tags/"+name)
 	return err
 }
 
 // PushAllTags pushes every local tag to the given remote (`git push <remote> --tags`).
 func (r *Runner) PushAllTags(ctx context.Context, dir, remote string, onLine func(string)) error {
-	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "push", remote, "--tags")
+	if err := validateRefArg("远程名", remote); err != nil {
+		return err
+	}
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "push", "--tags", "--", remote)
 	return err
 }

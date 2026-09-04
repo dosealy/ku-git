@@ -95,7 +95,7 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
             const pub = await GenerateSSHKey(keyName.trim(), keyComment.trim(), keyPass);
             await navigator.clipboard.writeText(pub).catch(() => undefined);
             toast.success('已生成密钥并复制公钥到剪贴板');
-            log(`已生成 SSH 密钥 ${keyName.trim() || 'id_ed25519_fastgit'}`);
+            log(`已生成 SSH 密钥 ${keyName.trim() || 'id_ed25519_kugit'}`);
             setKeyName('');
             setKeyComment('');
             setKeyPass('');
@@ -196,7 +196,7 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
                                 </ul>
                             )}
                             <div className="credentials-add-form">
-                                <input placeholder="名称（默认 id_ed25519_fastgit）" value={keyName} onChange={(e) => setKeyName(e.target.value)} />
+                                <input placeholder="名称（默认 id_ed25519_kugit）" value={keyName} onChange={(e) => setKeyName(e.target.value)} />
                                 <input placeholder="备注（通常填邮箱）" value={keyComment} onChange={(e) => setKeyComment(e.target.value)} />
                                 <input
                                     type="password"
@@ -206,7 +206,7 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
                                 />
                                 <button
                                     className="primary-btn"
-                                    disabled={busy || (!keyName.trim() && !!keys?.some((k) => k.name === 'id_ed25519_fastgit'))}
+                                    disabled={busy || (!keyName.trim() && !!keys?.some((k) => k.name === 'id_ed25519_kugit'))}
                                     onClick={() => void generate()}
                                 >
                                     生成 ed25519 密钥

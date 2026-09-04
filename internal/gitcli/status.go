@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"fast-git/internal/gitmodel"
+	"kugit/internal/gitmodel"
 )
 
 // ParseStatus parses the output of

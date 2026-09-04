@@ -4,21 +4,19 @@ import {EventsOff, EventsOn} from '../../../wailsjs/runtime/runtime';
 import {
     ApplyUpdate,
     CheckUpdate,
-    CurrentVersion,
     DownloadUpdate,
 } from '../../../wailsjs/go/service/RepoService';
 import {updater} from '../../../wailsjs/go/models';
-import {formatError} from '../../i18n/formatError';
 
 type Phase =
     | {kind: 'idle'}
     | {kind: 'checking'}
-    | {kind: 'up-to-date'; current: string; latest: string}
-    | {kind: 'available'; current: string; info: updater.UpdateInfo}
+    | {kind: 'up-to-date'}
+    | {kind: 'available'; info: updater.UpdateInfo}
     | {kind: 'downloading'; info: updater.UpdateInfo; written: number; total: number}
     | {kind: 'downloaded'; info: updater.UpdateInfo; localPath: string}
     | {kind: 'applying'}
-    | {kind: 'error'; message: string};
+    | {kind: 'error'};
 
 function formatBytes(n: number): string {
     if (n <= 0) return '0 B';
@@ -28,14 +26,9 @@ function formatBytes(n: number): string {
     return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
-export function UpdatePanel({compact = false}: {compact?: boolean}) {
+export function UpdatePanel() {
     const {t} = useTranslation();
     const [phase, setPhase] = useState<Phase>({kind: 'idle'});
-    const [current, setCurrent] = useState<string>('');
-
-    useEffect(() => {
-        CurrentVersion().then(setCurrent).catch(() => setCurrent('dev'));
-    }, []);
 
     useEffect(() => {
         EventsOn('update:progress', (p: {written: number; total: number}) => {
@@ -52,12 +45,13 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
         try {
             const res = await CheckUpdate();
             if (res.hasUpdate && res.info) {
-                setPhase({kind: 'available', current: res.current, info: res.info});
+                setPhase({kind: 'available', info: res.info});
             } else {
-                setPhase({kind: 'up-to-date', current: res.current, latest: res.latest});
+                setPhase({kind: 'up-to-date'});
             }
         } catch (e) {
-            setPhase({kind: 'error', message: formatError(e, 'update.error')});
+            console.error(e);
+            setPhase({kind: 'error'});
         }
     };
 
@@ -69,48 +63,43 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
             const localPath = await DownloadUpdate(info);
             setPhase({kind: 'downloaded', info, localPath});
         } catch (e) {
-            setPhase({kind: 'error', message: formatError(e, 'update.error')});
+            console.error(e);
+            setPhase({kind: 'error'});
         }
     };
 
     const apply = async () => {
         if (phase.kind !== 'downloaded') return;
+        const {localPath, info} = phase;
         setPhase({kind: 'applying'});
         try {
-            await ApplyUpdate(phase.localPath);
+            await ApplyUpdate(localPath, info);
         } catch (e) {
-            setPhase({kind: 'error', message: formatError(e, 'update.error')});
+            console.error(e);
+            setPhase({kind: 'error'});
         }
     };
 
     const skip = () => {
         if (phase.kind !== 'available') return;
         try {
-            localStorage.setItem('fast-git.skipped-version', phase.info.version);
+            localStorage.setItem('kugit.skipped-version', phase.info.version);
         } catch {
             // ignore
         }
-        setPhase({kind: 'up-to-date', current: phase.current, latest: phase.info.version});
+        setPhase({kind: 'up-to-date'});
     };
 
     if (phase.kind === 'idle') {
         return (
             <div className="update-panel">
-                <div className="update-row">
-                    <span className="update-label">{t('update.currentVersion')}</span>
-                    <span className="update-value">v{current || 'dev'}</span>
-                </div>
-                <button onClick={check}>{t('update.available')}</button>
+                <button onClick={check} className="primary-btn">{t('update.check')}</button>
             </div>
         );
     }
     if (phase.kind === 'checking') {
         return (
             <div className="update-panel">
-                <div className="update-row">
-                    <span className="update-label">{t('update.currentVersion')}</span>
-                    <span className="update-value">v{current || 'dev'}</span>
-                </div>
                 <p className="update-status">{t('update.checking')}</p>
             </div>
         );
@@ -118,13 +107,7 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
     if (phase.kind === 'up-to-date') {
         return (
             <div className="update-panel">
-                <div className="update-row">
-                    <span className="update-label">{t('update.currentVersion')}</span>
-                    <span className="update-value">v{phase.current || 'dev'}</span>
-                </div>
-                <p className="update-status update-status-ok">
-                    {t('update.upToDate')}（v{phase.latest}）
-                </p>
+                <p className="update-status update-status-ok">{t('update.upToDate')}</p>
             </div>
         );
     }
@@ -138,11 +121,9 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
                 {phase.info.releaseNotes && (
                     <pre className="update-notes">{phase.info.releaseNotes}</pre>
                 )}
-                {!compact && (
-                    <p className="update-size">大小：{formatBytes(phase.info.size)}</p>
-                )}
+                <p className="update-size">{t('update.size', {size: formatBytes(phase.info.size)})}</p>
                 <div className="update-actions">
-                    <button onClick={download} className="update-primary">
+                    <button onClick={download} className="primary-btn">
                         {t('update.download')}
                     </button>
                     <button onClick={skip}>{t('update.later')}</button>
@@ -154,16 +135,12 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
         const pct = phase.total > 0 ? Math.min(100, Math.round((phase.written / phase.total) * 100)) : 0;
         return (
             <div className="update-panel">
-                <div className="update-row">
-                    <span className="update-label">{t('update.downloading')} v{phase.info.version}</span>
-                    <span className="update-value">
-                        {formatBytes(phase.written)} / {formatBytes(phase.total)}
-                    </span>
-                </div>
+                <p className="update-status">
+                    {t('update.downloading')} {formatBytes(phase.written)} / {formatBytes(phase.total)}
+                </p>
                 <div className="update-progress">
                     <div className="update-progress-bar" style={{width: `${pct}%`}} />
                 </div>
-                <p className="update-status">{pct}%</p>
             </div>
         );
     }
@@ -171,12 +148,13 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
         return (
             <div className="update-panel">
                 <div className="update-row">
-                    <span className="update-label">{t('update.ready')}</span>
+                    <span className="update-label">{t('update.available')}</span>
                     <span className="update-value">v{phase.info.version}</span>
                 </div>
+                <p className="update-status update-status-ok">{t('update.ready')}</p>
                 <div className="update-actions">
-                    <button onClick={apply} className="update-primary">
-                        {t('update.download')}
+                    <button onClick={apply} className="primary-btn">
+                        {t('update.apply')}
                     </button>
                 </div>
             </div>
@@ -185,16 +163,16 @@ export function UpdatePanel({compact = false}: {compact?: boolean}) {
     if (phase.kind === 'applying') {
         return (
             <div className="update-panel">
-                <p className="update-status">{t('update.ready')}</p>
+                <p className="update-status">{t('update.applying')}</p>
             </div>
         );
     }
     return (
         <div className="update-panel">
-            <p className="update-status update-status-error">{phase.message}</p>
-            <div className="update-actions">
-                <button onClick={check}>{t('common.retry')}</button>
-            </div>
+            <p className="update-status update-status-error">
+                {t('update.error')}
+                <span className="update-retry" onClick={check}>{t('common.retry')}</span>
+            </p>
         </div>
     );
 }

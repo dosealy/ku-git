@@ -7,7 +7,7 @@ interface UpdateNoticeState {
     clear: () => void;
 }
 
-const LAST_SEEN_KEY = 'fast-git.last-seen-update';
+const LAST_SEEN_KEY = 'kugit.last-seen-update';
 
 export const useUpdateNoticeStore = create<UpdateNoticeState>((set) => ({
     hasUpdate: false,

@@ -1407,6 +1407,13 @@ input {
     white-space: nowrap;
 }
 
+/* In sync with upstream: a quiet "=" rather than a coloured ahead/behind
+   count. Muted so it reads as "nothing to do" at a glance. */
+.branch-track.synced {
+    color: var(--text-muted);
+    opacity: 0.7;
+}
+
 .tag-type-badge {
     flex: 0 0 auto;
     font-size: 0.6rem;
@@ -1661,6 +1668,94 @@ input {
     justify-content: flex-end;
     gap: 0.5rem;
     margin-top: 0.75rem;
+}
+
+/* ---------- 关于弹框：检查更新区域 ---------- */
+.modal-divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 0.75rem 0 0;
+}
+
+.update-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+.update-panel > button {
+    align-self: flex-start;
+}
+
+.update-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.85rem;
+}
+
+.update-row .update-label {
+    color: var(--text-muted);
+}
+
+.update-status {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.update-status-ok {
+    color: var(--brand-text);
+}
+
+.update-status-error {
+    color: var(--danger);
+}
+
+.update-retry {
+    margin-left: 0.25rem;
+    color: var(--brand-text);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.update-notes {
+    max-height: 160px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0.5rem 0.65rem;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 0.78rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--text-muted);
+}
+
+.update-size {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.update-progress {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--surface-muted);
+    overflow: hidden;
+}
+
+.update-progress-bar {
+    height: 100%;
+    background: var(--brand);
+    transition: width 0.15s ease;
+}
+
+.update-actions {
+    display: flex;
+    gap: 0.5rem;
 }
 
 /* ---------- Form primitives shared by dialogs (clone etc.) ---------- */

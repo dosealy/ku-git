@@ -31,14 +31,14 @@ type State struct {
 }
 
 func configPath() (string, error) {
-	dir := os.Getenv("FASTGIT_CONFIG_DIR")
+	dir := os.Getenv("KUGIT_CONFIG_DIR")
 	if dir == "" {
 		var err error
 		dir, err = os.UserConfigDir()
 		if err != nil {
 			return "", err
 		}
-		dir = filepath.Join(dir, "fast-git")
+		dir = filepath.Join(dir, "kugit")
 	}
 	appDir := dir
 	if err := os.MkdirAll(appDir, 0o755); err != nil {

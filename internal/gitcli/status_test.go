@@ -3,7 +3,7 @@ package gitcli
 import (
 	"testing"
 
-	"fast-git/internal/gitmodel"
+	"kugit/internal/gitmodel"
 )
 
 func TestParseStatusOrdinaryAndUntracked(t *testing.T) {

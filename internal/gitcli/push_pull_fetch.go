@@ -37,7 +37,10 @@ func (r *Runner) Fetch(ctx context.Context, dir string, onLine func(string)) err
 // FetchRemote runs `git fetch <remote> --progress`, refreshing remote-tracking
 // branches under the given remote only.
 func (r *Runner) FetchRemote(ctx context.Context, dir, remote string, onLine func(string)) error {
-	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "fetch", remote, "--progress")
+	if err := validateRefArg("远程名", remote); err != nil {
+		return err
+	}
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "fetch", "--progress", "--", remote)
 	return err
 }
 
@@ -50,7 +53,13 @@ func (r *Runner) Pull(ctx context.Context, dir string, onLine func(string)) erro
 // PullBranch runs `git pull <remote> <branch> --progress`, fetching the given
 // remote branch and merging it into the current branch.
 func (r *Runner) PullBranch(ctx context.Context, dir, remote, branch string, onLine func(string)) error {
-	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "pull", remote, branch, "--progress")
+	if err := validateRefArg("远程名", remote); err != nil {
+		return err
+	}
+	if err := validateRefArg("分支名", branch); err != nil {
+		return err
+	}
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "pull", "--progress", "--", remote, branch)
 	return err
 }
 
@@ -71,6 +80,12 @@ func (r *Runner) Push(ctx context.Context, dir string, onLine func(string)) erro
 // item ends up calling for non-HEAD local branches, because a bare
 // `git push` would only ever push HEAD's branch.
 func (r *Runner) PushBranch(ctx context.Context, dir, remote, localBranch string, onLine func(string)) error {
-	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "push", remote, localBranch, "--progress")
+	if err := validateRefArg("远程名", remote); err != nil {
+		return err
+	}
+	if err := validateRefArg("分支名", localBranch); err != nil {
+		return err
+	}
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "push", "--progress", "--", remote, localBranch)
 	return err
 }

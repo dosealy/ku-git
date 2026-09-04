@@ -71,6 +71,9 @@ func (r *Runner) ListRemoteTrackingBranches(ctx context.Context, dir string) ([]
 // SetUpstream sets the current branch's upstream tracking ref (equivalent to
 // `git branch --set-upstream-to=<remoteBranch>`).
 func (r *Runner) SetUpstream(ctx context.Context, dir, remoteBranch string) error {
+	if err := validateRefArg("远程分支", remoteBranch); err != nil {
+		return err
+	}
 	_, err := r.RunAsUser(ctx, dir, "branch", "--set-upstream-to="+remoteBranch)
 	return err
 }
@@ -79,14 +82,23 @@ func (r *Runner) SetUpstream(ctx context.Context, dir, remoteBranch string) erro
 // `git branch --set-upstream-to=<remoteBranch> <branch>`). Used for non-current
 // branches from the branch tree's right-click menu.
 func (r *Runner) SetUpstreamTo(ctx context.Context, dir, branch, remoteBranch string) error {
-	_, err := r.RunAsUser(ctx, dir, "branch", "--set-upstream-to="+remoteBranch, branch)
+	if err := validateRefArg("远程分支", remoteBranch); err != nil {
+		return err
+	}
+	if err := validateRefArg("分支名", branch); err != nil {
+		return err
+	}
+	_, err := r.RunAsUser(ctx, dir, "branch", "--set-upstream-to="+remoteBranch, "--", branch)
 	return err
 }
 
 // UnsetUpstream removes branch's upstream tracking ref (equivalent to
 // `git branch --unset-upstream <branch>`).
 func (r *Runner) UnsetUpstream(ctx context.Context, dir, branch string) error {
-	_, err := r.RunAsUser(ctx, dir, "branch", "--unset-upstream", branch)
+	if err := validateRefArg("分支名", branch); err != nil {
+		return err
+	}
+	_, err := r.RunAsUser(ctx, dir, "branch", "--unset-upstream", "--", branch)
 	return err
 }
 
@@ -172,7 +184,10 @@ func parseTrack(track string) (ahead, behind int) {
 // Git itself refuses the switch (non-zero exit) if it would overwrite
 // uncommitted local changes, so no separate dirty-check is needed here.
 func (r *Runner) Checkout(ctx context.Context, dir, ref string) error {
-	_, err := r.RunAsUser(ctx, dir, "checkout", ref)
+	if err := validateRefArg("分支/提交", ref); err != nil {
+		return err
+	}
+	_, err := r.RunAsUser(ctx, dir, "checkout", ref, "--")
 	return err
 }
 
@@ -180,7 +195,10 @@ func (r *Runner) Checkout(ctx context.Context, dir, ref string) error {
 // remote-tracking branch (e.g. "origin/main"), equivalent to
 // `git checkout --track <remoteBranch>`.
 func (r *Runner) CheckoutRemote(ctx context.Context, dir, remoteBranch string) error {
-	_, err := r.RunAsUser(ctx, dir, "checkout", "--track", remoteBranch)
+	if err := validateRefArg("远程分支", remoteBranch); err != nil {
+		return err
+	}
+	_, err := r.RunAsUser(ctx, dir, "checkout", "--track", remoteBranch, "--")
 	return err
 }
 
@@ -190,13 +208,19 @@ func (r *Runner) CreateBranch(ctx context.Context, dir, name, startPoint string)
 	// 空仓库（unborn HEAD）没有任何提交可作为分支起点，`git branch <name>`
 	// 会报 "not a valid object name 'HEAD'"。此时唯一有意义的语义是
 	// checkout -b：把 unborn HEAD 指到新分支名（相当于重命名当前空分支）。
+	if err := validateRefArg("分支名", name); err != nil {
+		return err
+	}
+	if err := validateOptionalRefArg("起始点", startPoint); err != nil {
+		return err
+	}
 	if startPoint == "" {
 		if _, err := r.Run(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
-			_, err := r.RunAsUser(ctx, dir, "checkout", "-b", name)
+			_, err := r.RunAsUser(ctx, dir, "checkout", "-b", name, "--")
 			return err
 		}
 	}
-	args := []string{"branch", name}
+	args := []string{"branch", "--", name}
 	if startPoint != "" {
 		args = append(args, startPoint)
 	}
@@ -208,24 +232,36 @@ func (r *Runner) CreateBranch(ctx context.Context, dir, name, startPoint string)
 // (`-d`, refuses on unmerged commits — surfaced as ErrorBranchNotMerged);
 // force=true uses `-D`.
 func (r *Runner) DeleteBranch(ctx context.Context, dir, name string, force bool) error {
+	if err := validateRefArg("分支名", name); err != nil {
+		return err
+	}
 	flag := "-d"
 	if force {
 		flag = "-D"
 	}
-	_, err := r.RunAsUser(ctx, dir, "branch", flag, name)
+	_, err := r.RunAsUser(ctx, dir, "branch", flag, "--", name)
 	return err
 }
 
 // RenameBranch renames a local branch (`git branch -m`).
 func (r *Runner) RenameBranch(ctx context.Context, dir, oldName, newName string) error {
-	_, err := r.RunAsUser(ctx, dir, "branch", "-m", oldName, newName)
+	if err := validateRefArg("原分支名", oldName); err != nil {
+		return err
+	}
+	if err := validateRefArg("新分支名", newName); err != nil {
+		return err
+	}
+	_, err := r.RunAsUser(ctx, dir, "branch", "-m", "--", oldName, newName)
 	return err
 }
 
 // Merge merges ref into the current branch (`git merge <ref>`). Conflicts and
 // other merge failures surface as a non-zero exit from git, returned as-is.
 func (r *Runner) Merge(ctx context.Context, dir, ref string) error {
-	_, err := r.RunAsUser(ctx, dir, "merge", ref)
+	if err := validateRefArg("分支名", ref); err != nil {
+		return err
+	}
+	_, err := r.RunAsUser(ctx, dir, "merge", "--", ref)
 	return err
 }
 

@@ -19,13 +19,13 @@ import (
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"fast-git/internal/appstate"
-	"fast-git/internal/gitcli"
-	"fast-git/internal/gitmodel"
-	"fast-git/internal/graph"
-	"fast-git/internal/i18n"
-	"fast-git/internal/license"
-	"fast-git/internal/watcher"
+	"kugit/internal/appstate"
+	"kugit/internal/gitcli"
+	"kugit/internal/gitmodel"
+	"kugit/internal/graph"
+	"kugit/internal/i18n"
+	"kugit/internal/license"
+	"kugit/internal/watcher"
 )
 
 // ErrCloneBusy is returned when a second clone is requested while one is
@@ -140,10 +140,10 @@ func NewRepoService(runner *gitcli.Runner) *RepoService {
 	// License manager: persists key alongside appstate in the OS config dir.
 	// Currently in preview mode — all features available. To start gating,
 	// set license.Enforce = true in main.go (or via a future build tag).
-	configDir := os.Getenv("FASTGIT_CONFIG_DIR")
+	configDir := os.Getenv("KUGIT_CONFIG_DIR")
 	if configDir == "" {
 		if defaultDir, err := os.UserConfigDir(); err == nil {
-			configDir = filepath.Join(defaultDir, "fast-git")
+			configDir = filepath.Join(defaultDir, "kugit")
 		}
 	}
 	s.licMgr = license.NewManager(configDir)
@@ -710,13 +710,67 @@ func (s *RepoService) PickDirectory(title string) (string, error) {
 // (Windows Explorer). exec.Command with ExplorerRevealFlow (explorer.exe
 // path,open) shows the folder itself rather than its parent with the
 // folder selected, which is what "在资源管理器中打开" means here.
+//
+// dir is validated to be a real local directory inside a registered repo
+// before it is handed to explorer.exe: without this a caller could pass a
+// UNC path like \\attacker\share and trigger an outbound SMB auth
+// (NTLM-relay bait) just by "opening a folder".
 func (s *RepoService) OpenInExplorer(dir string) error {
 	if dir == "" {
 		return nil
 	}
+	clean, err := s.resolveRepoLocalDir(dir)
+	if err != nil {
+		return err
+	}
 	// explorer.exe always exits with code 1 even on success, so we ignore
 	// its exit status and only fail if the process couldn't start at all.
-	return exec.Command("explorer.exe", dir).Start()
+	return exec.Command("explorer.exe", clean).Start()
+}
+
+// resolveRepoLocalDir validates that dir is an existing local directory
+// that lies within (or is) one of the registered repositories, and
+// returns its cleaned absolute form. UNC paths, non-existent paths,
+// files, and paths outside every registered repo are rejected.
+func (s *RepoService) resolveRepoLocalDir(dir string) (string, error) {
+	abs, err := filepath.Abs(filepath.Clean(dir))
+	if err != nil {
+		return "", fmt.Errorf("非法路径: %w", err)
+	}
+	if strings.HasPrefix(abs, `\\`) || strings.HasPrefix(abs, `//`) {
+		return "", fmt.Errorf("不支持网络路径 (UNC)")
+	}
+	fi, err := os.Stat(abs)
+	if err != nil {
+		return "", fmt.Errorf("目录不存在: %w", err)
+	}
+	if !fi.IsDir() {
+		return "", fmt.Errorf("不是目录")
+	}
+	for _, r := range s.state.Repos {
+		root, err := filepath.Abs(filepath.Clean(r.Path))
+		if err != nil {
+			continue
+		}
+		if pathWithin(root, abs) {
+			return abs, nil
+		}
+	}
+	return "", fmt.Errorf("路径不在任何已登记的仓库内")
+}
+
+// pathWithin reports whether target is root itself or nested under it,
+// using a path-separator-aware prefix check (so "/a/bc" is not "within"
+// "/a/b").
+func pathWithin(root, target string) bool {
+	if root == target {
+		return true
+	}
+	rel, err := filepath.Rel(root, target)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // --- 凭据管理 ---
@@ -824,7 +878,7 @@ func (s *RepoService) ReadSSHPublicKey(name string) (string, error) {
 // 返回新公钥全文，方便直接复制。name 只允许安全字符。
 func (s *RepoService) GenerateSSHKey(name, comment, passphrase string) (string, error) {
 	if name == "" {
-		name = "id_ed25519_fastgit"
+		name = "id_ed25519_kugit"
 	}
 	if strings.ContainsAny(name, `/\:`) || strings.HasPrefix(name, ".") {
 		return "", fmt.Errorf("密钥名称不能包含路径分隔符")

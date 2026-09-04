@@ -328,14 +328,26 @@ func (w *lineStreamingWriter) Write(p []byte) (int, error) {
 // anyway: the variable only disables *opportunistic* locking during read
 // commands, never the locking of real index updates.
 func sanitizedEnv() []string {
-	env := append(os.Environ(),
+	base := os.Environ()
+	extra := []string{
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_OPTIONAL_LOCKS=0",
-	)
-	// Register our credential helper (see SetCredentialHelper). Env
-	// entries don't show up in the git:output command display, keeping
-	// the output panel clean.
-	return append(env, credentialHelperEnv...)
+		// Allowlist the transport protocols git may use, for every
+		// invocation AND anything it spawns (submodule fetch, LFS, …).
+		// This is what neuters `clone ext::sh -c <cmd>` and the other
+		// remote-helper command-execution transports regardless of how
+		// the URL slipped through. `file` stays enabled: local-path
+		// clones and `worktree add` need it.
+		"GIT_ALLOW_PROTOCOL=http:https:ssh:git:file:ftp:ftps",
+	}
+	// A fresh slice so the two appends can't alias os.Environ's backing
+	// array. Register our credential helper (see SetCredentialHelper);
+	// env entries don't show up in the git:output command display.
+	out := make([]string, 0, len(base)+len(extra)+len(credentialHelperEnv))
+	out = append(out, base...)
+	out = append(out, extra...)
+	out = append(out, credentialHelperEnv...)
+	return out
 }
 
 // CheckInstalled reports whether a git executable can be found on PATH.

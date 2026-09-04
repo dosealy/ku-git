@@ -1,9 +1,9 @@
-// fast-git publish server: serves release metadata + accepts heartbeats.
+// KuGit publish server: serves release metadata + accepts heartbeats.
 //
 // Endpoints (all under /, no auth — these are public by design):
 //
 //	GET  /updates/latest?os=&arch=&current=
-//	GET  /updates/download/{version}/fast-git-setup-{ver}.exe
+//	GET  /updates/download/{version}/KuGit-setup-{ver}.exe
 //	GET  /changelog?limit=
 //	POST /heartbeat                  (body: {instanceId, os, arch, version})
 //	GET  /stats                      (counters: online, dau, totalInstances, totalLaunches)
@@ -14,7 +14,7 @@
 //	GET  /download/latest?os=&arch= 302 to /updates/download/{ver} (latest release)
 //
 // Storage: SQLite (modernc.org/sqlite, pure Go — no cgo). One file
-// (./data/fastgit.db) holds two tables: instances (one row per
+// (./data/kugit.db) holds two tables: instances (one row per
 // instance_id) and heartbeats (append-only, used for DAU + online
 // count). Releases live in ./releases.json and are read on each
 // /updates/latest request so that hot-reloading metadata doesn't need a
@@ -29,27 +29,46 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	_ "modernc.org/sqlite"
 )
 
+// envOr returns the value of environment variable key, or def when unset.
+// Lets the Docker image / compose file configure the server via ADDR /
+// DATA / RELEASES without every deployment having to pass CLI flags (an
+// explicit flag still wins — see main).
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+// heartbeatRetention bounds how far back the append-only heartbeats table
+// keeps rows. Older rows contribute to nothing (the widest window is WAU =
+// 7d) and would otherwise grow without limit, so a daily sweep drops them.
+const heartbeatRetention = 30 * 24 * time.Hour
+
 func main() {
-	addr := flag.String("addr", ":8080", "listen address")
-	dataDir := flag.String("data", "./data", "data directory (sqlite + uploads)")
-	releasesPath := flag.String("releases", "./releases.json", "releases.json path")
+	addr := flag.String("addr", envOr("ADDR", ":8080"), "listen address (env: ADDR)")
+	dataDir := flag.String("data", envOr("DATA", "./data"), "data directory, sqlite + uploads (env: DATA)")
+	releasesPath := flag.String("releases", envOr("RELEASES", "./releases.json"), "releases.json path (env: RELEASES)")
 	flag.Parse()
 
 	if err := os.MkdirAll(*dataDir, 0o755); err != nil {
 		log.Fatalf("mkdir data: %v", err)
 	}
-	db, err := openDB(filepath.Join(*dataDir, "fastgit.db"))
+	db, err := openDB(filepath.Join(*dataDir, "kugit.db"))
 	if err != nil {
 		log.Fatalf("open db: %v", err)
 	}
@@ -60,7 +79,22 @@ func main() {
 		log.Printf("warning: releases load failed: %v (serving empty)", err)
 	}
 
-	srv := &server{db: db, releases: releases}
+	srv := &server{db: db, releases: releases, hbLimiter: newRateLimiter(1.0/30.0, 10)}
+
+	// Daily sweep of the append-only heartbeats table so it can't grow
+	// unbounded from a client (or an abusive script) that never stops
+	// pinging. Runs immediately once, then every 24h.
+	go func() {
+		for {
+			cutoff := time.Now().Add(-heartbeatRetention).Unix()
+			if res, err := db.Exec(`DELETE FROM heartbeats WHERE ts < ?`, cutoff); err != nil {
+				log.Printf("heartbeat retention sweep failed: %v", err)
+			} else if n, _ := res.RowsAffected(); n > 0 {
+				log.Printf("heartbeat retention: pruned %d rows older than %s", n, heartbeatRetention)
+			}
+			time.Sleep(24 * time.Hour)
+		}
+	}()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", srv.handleHealth)
@@ -82,17 +116,125 @@ func main() {
 	mux.HandleFunc("GET /{$}", srv.handleLandingRoot)
 
 	handler := logMiddleware(mux)
-	log.Printf("fast-git publish server listening on %s (releases=%s, data=%s)", *addr, *releasesPath, *dataDir)
-	if err := http.ListenAndServe(*addr, handler); err != nil {
+	httpSrv := &http.Server{
+		Addr:              *addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 16,
+	}
+	log.Printf("KuGit publish server listening on %s (releases=%s, data=%s)", *addr, *releasesPath, *dataDir)
+	if err := httpSrv.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// -----------------------------------------------------------------------------
+// Rate limiting (per client IP, token bucket)
+// -----------------------------------------------------------------------------
+
+// rateLimiter is a minimal per-key token-bucket limiter. It exists to keep
+// a single client (or a spoofed-instanceId script) from flooding
+// /heartbeat — the endpoint is unauthenticated by design, so this is the
+// only backpressure. Buckets are kept in memory; a process restart resets
+// them, which is fine for abuse mitigation.
+type rateLimiter struct {
+	mu       sync.Mutex
+	buckets  map[string]*tokenBucket
+	rate     float64 // tokens added per second
+	capacity float64 // max tokens (burst)
+	lastGC   time.Time
+}
+
+type tokenBucket struct {
+	tokens float64
+	last   time.Time
+}
+
+func newRateLimiter(ratePerSec, burst float64) *rateLimiter {
+	return &rateLimiter{
+		buckets:  map[string]*tokenBucket{},
+		rate:     ratePerSec,
+		capacity: burst,
+		lastGC:   time.Now(),
+	}
+}
+
+// allow reports whether the caller identified by key may proceed, spending
+// one token if so.
+func (rl *rateLimiter) allow(key string) bool {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	now := time.Now()
+
+	// Opportunistic GC so the map doesn't accumulate a bucket per unique
+	// spoofed source address forever.
+	if now.Sub(rl.lastGC) > 10*time.Minute {
+		for k, b := range rl.buckets {
+			if now.Sub(b.last) > 30*time.Minute {
+				delete(rl.buckets, k)
+			}
+		}
+		rl.lastGC = now
+	}
+
+	b := rl.buckets[key]
+	if b == nil {
+		b = &tokenBucket{tokens: rl.capacity, last: now}
+		rl.buckets[key] = b
+	}
+	b.tokens += now.Sub(b.last).Seconds() * rl.rate
+	if b.tokens > rl.capacity {
+		b.tokens = rl.capacity
+	}
+	b.last = now
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	return true
+}
+
+// clientIP extracts a best-effort client address for rate-limit keying.
+// Honours X-Forwarded-For / X-Real-IP (the server is expected to run
+// behind a reverse proxy) but falls back to the socket peer.
+func clientIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		if i := strings.IndexByte(xff, ','); i >= 0 {
+			return strings.TrimSpace(xff[:i])
+		}
+		return strings.TrimSpace(xff)
+	}
+	if xr := r.Header.Get("X-Real-IP"); xr != "" {
+		return strings.TrimSpace(xr)
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// statusRecorder wraps http.ResponseWriter to remember the status code so
+// the access log can report it.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (sr *statusRecorder) WriteHeader(code int) {
+	sr.status = code
+	sr.ResponseWriter.WriteHeader(code)
 }
 
 func logMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		next.ServeHTTP(w, r)
-		log.Printf("%s %s %s", r.Method, r.URL.Path, time.Since(start))
+		sr := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(sr, r)
+		log.Printf("%s %s %d %s %s", r.Method, r.URL.Path, sr.status, clientIP(r), time.Since(start))
 	})
 }
 
@@ -135,6 +277,22 @@ type server struct {
 	db        *sql.DB
 	releases  *releaseStore
 	uploadDir string
+	hbLimiter *rateLimiter
+}
+
+// osArchRE constrains the ?os= / ?arch= query params to a small safe
+// charset before they are ever used to build a filename or matched
+// against release metadata. git/Go values ("windows", "amd64", "arm64",
+// "darwin", ...) all fit; anything with a slash, dot-dot or NUL is
+// rejected outright.
+var osArchRE = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,20}$`)
+
+// sanitizeOSArch returns v if it matches osArchRE, else def.
+func sanitizeOSArch(v, def string) string {
+	if v == "" || !osArchRE.MatchString(v) {
+		return def
+	}
+	return v
 }
 
 // -----------------------------------------------------------------------------
@@ -196,15 +354,25 @@ type heartbeatBody struct {
 }
 
 func (s *server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
+	if s.hbLimiter != nil && !s.hbLimiter.allow(clientIP(r)) {
+		w.Header().Set("Retry-After", "60")
+		writeErrorStatus(w, http.StatusTooManyRequests, "rate limited")
+		return
+	}
 	var b heartbeatBody
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4*1024)).Decode(&b); err != nil {
 		writeErrorStatus(w, http.StatusBadRequest, "bad json")
 		return
 	}
-	if b.InstanceID == "" || len(b.InstanceID) < 16 {
+	if len(b.InstanceID) < 16 || len(b.InstanceID) > 128 {
 		writeErrorStatus(w, http.StatusBadRequest, "invalid instanceId")
 		return
 	}
+	// Clamp the free-text fields so a client can't stuff arbitrarily
+	// large strings into the instances table.
+	b.OS = clampField(b.OS, 32)
+	b.Arch = clampField(b.Arch, 32)
+	b.Version = clampField(b.Version, 32)
 	now := time.Now().Unix()
 
 	// Single-statement upsert keeps heartbeat ingestion atomic and
@@ -234,14 +402,8 @@ func (s *server) handleUpdateLatest(w http.ResponseWriter, r *http.Request) {
 	if channel == "" {
 		channel = "stable"
 	}
-	osName := r.URL.Query().Get("os")
-	if osName == "" {
-		osName = "windows"
-	}
-	arch := r.URL.Query().Get("arch")
-	if arch == "" {
-		arch = "amd64"
-	}
+	osName := sanitizeOSArch(r.URL.Query().Get("os"), "windows")
+	arch := sanitizeOSArch(r.URL.Query().Get("arch"), "amd64")
 	_ = channel
 
 	rel, ok := s.releases.latest()
@@ -265,8 +427,8 @@ func (s *server) handleUpdateDownload(w http.ResponseWriter, r *http.Request) {
 	// self-update API uses OS-fallback matching (an arm64 client
 	// still gets an amd64 build when arm64 hasn't been published
 	// yet) so that updating is never blocked by missing builds.
-	osName := r.URL.Query().Get("os")
-	arch := r.URL.Query().Get("arch")
+	osName := sanitizeOSArch(r.URL.Query().Get("os"), "windows")
+	arch := sanitizeOSArch(r.URL.Query().Get("arch"), "amd64")
 	asset := s.releases.pickAsset(rel, osName, arch)
 	if asset == nil {
 		writeErrorStatus(w, http.StatusNotFound, "no asset for "+osName+"/"+arch)
@@ -347,7 +509,13 @@ type releaseAsset struct {
 	Arch   string `json:"arch"`
 	URL    string `json:"url"`
 	Sha256 string `json:"sha256"`
-	Size   int64  `json:"size"`
+	// Sig is a base64 (std) Ed25519 signature over the raw installer
+	// bytes, produced by build/publish.ps1 with the release private key.
+	// The desktop client verifies it against its embedded public key
+	// before applying an update (see internal/updater). Empty until a
+	// signed release is published.
+	Sig  string `json:"sig,omitempty"`
+	Size int64  `json:"size"`
 	// LocalPath is filled in by load() when an artifact with the
 	// matching name is present in the uploads dir. If empty, the
 	// download endpoint 404s for this asset.
@@ -355,13 +523,14 @@ type releaseAsset struct {
 }
 
 type releaseInfoDTO struct {
-	Version      string         `json:"version"`
-	URL          string         `json:"url"`
-	Sha256       string         `json:"sha256"`
-	ReleaseNotes string         `json:"releaseNotes"`
-	Mandatory    bool           `json:"mandatory"`
-	Size         int64          `json:"size"`
-	Asset        *releaseAsset  `json:"asset,omitempty"`
+	Version      string        `json:"version"`
+	URL          string        `json:"url"`
+	Sha256       string        `json:"sha256"`
+	Sig          string        `json:"sig,omitempty"`
+	ReleaseNotes string        `json:"releaseNotes"`
+	Mandatory    bool          `json:"mandatory"`
+	Size         int64         `json:"size"`
+	Asset        *releaseAsset `json:"asset,omitempty"`
 }
 
 // toInfo picks the asset matching (os,arch) and falls back to the
@@ -380,6 +549,7 @@ func (r release) toInfo(store *releaseStore, osName, arch string) releaseInfoDTO
 	if chosen := store.pickAssetWithOSFallback(r, osName, arch); chosen != nil {
 		out.URL = chosen.URL
 		out.Sha256 = chosen.Sha256
+		out.Sig = chosen.Sig
 		out.Size = chosen.Size
 		c := *chosen
 		out.Asset = &c
@@ -431,7 +601,7 @@ func (s *releaseStore) load() error {
 			if a.URL == "" {
 				a.URL = fmt.Sprintf("/updates/download/%s?os=%s&arch=%s", rel.Version, a.OS, a.Arch)
 			}
-			candidate := filepath.Join(s.uploadsDir, fmt.Sprintf("fast-git-%s-%s-%s%s", "setup", rel.Version, a.OS, a.ArchExt(a.OS)))
+			candidate := filepath.Join(s.uploadsDir, fmt.Sprintf("KuGit-%s-%s-%s%s", "setup", rel.Version, a.OS, a.ArchExt(a.OS)))
 			if fi, err := os.Stat(candidate); err == nil {
 				a.LocalPath = candidate
 				if a.Size == 0 {
@@ -531,7 +701,7 @@ func (s *releaseStore) refreshAsset(a *releaseAsset, version string) *releaseAss
 	return a
 }
 
-// locateByName looks for fast-git-setup-{ver}-{os}-{arch}{ext} in
+// locateByName looks for KuGit-setup-{ver}-{os}-{arch}{ext} in
 // the uploads dir. Used as a runtime fallback for assets whose
 // LocalPath wasn't filled in at startup (i.e. the publisher dropped
 // the file in after the server was already running).
@@ -541,7 +711,7 @@ func (s *releaseStore) locateByName(ver, osName, arch string) (string, bool) {
 	case "darwin":
 		ext = ".dmg"
 	}
-	candidate := filepath.Join(s.uploadsDir, fmt.Sprintf("fast-git-setup-%s-%s-%s%s", ver, osName, arch, ext))
+	candidate := filepath.Join(s.uploadsDir, fmt.Sprintf("KuGit-setup-%s-%s-%s%s", ver, osName, arch, ext))
 	if _, err := os.Stat(candidate); err != nil {
 		return "", false
 	}
@@ -586,8 +756,24 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+// writeError logs the real error server-side and returns a generic 500 to
+// the client — internal failures (DB errors, filesystem paths) must not
+// leak into a public, unauthenticated response body.
 func writeError(w http.ResponseWriter, err error) {
-	writeErrorStatus(w, http.StatusInternalServerError, err.Error())
+	log.Printf("internal error: %v", err)
+	writeErrorStatus(w, http.StatusInternalServerError, "internal error")
+}
+
+// clampField truncates s to at most n bytes (rune-safe), for defensive
+// bounds on client-supplied strings before they hit the database.
+func clampField(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 func writeErrorStatus(w http.ResponseWriter, status int, msg string) {
@@ -621,8 +807,8 @@ type translations map[string]string
 
 var i18n = map[string]translations{
 	"zh-CN": {
-		"meta.title":         "fast-git · 轻量级 Git 桌面客户端",
-		"meta.description":   "fast-git —— 更快、更轻、更顺手的 Git 客户端。下载最新版本、查看更新日志。",
+		"meta.title":         "KuGit · 轻量级 Git 桌面客户端",
+		"meta.description":   "KuGit —— 更快、更轻、更顺手的 Git 客户端。下载最新版本、查看更新日志。",
 		"nav.download":       "下载",
 		"nav.changelog":      "更新日志",
 		"nav.github":         "GitHub",
@@ -631,7 +817,7 @@ var i18n = map[string]translations{
 		"hero.title":         "更快、更轻、更顺手的 Git 客户端",
 		"hero.version":       "最新版本",
 		"hero.released":      "发布于",
-		"hero.cta.download":  "下载 fast-git v",
+		"hero.cta.download":  "下载 KuGit v",
 		"hero.cta.source":    "查看源码",
 		"hero.empty.title":   "暂无发行版",
 		"hero.empty.body":    "服务端还没有发布任何版本。请稍后再来。",
@@ -652,8 +838,8 @@ var i18n = map[string]translations{
 		"plat.linux-amd64":   "Linux x86_64",
 	},
 	"en-US": {
-		"meta.title":         "fast-git · a lightweight Git desktop client",
-		"meta.description":   "fast-git — a faster, lighter, friendlier Git client. Download the latest release or browse the changelog.",
+		"meta.title":         "KuGit · a lightweight Git desktop client",
+		"meta.description":   "KuGit — a faster, lighter, friendlier Git client. Download the latest release or browse the changelog.",
 		"nav.download":       "Download",
 		"nav.changelog":      "Changelog",
 		"nav.github":         "GitHub",
@@ -662,7 +848,7 @@ var i18n = map[string]translations{
 		"hero.title":         "A faster, lighter, friendlier Git client",
 		"hero.version":       "Latest version",
 		"hero.released":      "Released",
-		"hero.cta.download":  "Download fast-git v",
+		"hero.cta.download":  "Download KuGit v",
 		"hero.cta.source":    "View source",
 		"hero.empty.title":   "No releases yet",
 		"hero.empty.body":    "The server hasn't published any releases. Check back soon.",
@@ -885,11 +1071,11 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
 <body>
 <div class="wrap">
   <header>
-    <div class="brand">fast-git<span class="dot">.</span></div>
+    <div class="brand">KuGit<span class="dot">.</span></div>
     <nav>
       <a href="#download">{{t .Lang "nav.download"}}</a>
       <a href="#changelog">{{t .Lang "nav.changelog"}}</a>
-      <a href="https://github.com/yourname/fast-git" rel="noopener">{{t .Lang "nav.github"}}</a>
+      <a href="https://gitee.com/irules/fast-git" rel="noopener">{{t .Lang "nav.github"}}</a>
       <span class="lang-switch">
         <a href="{{.ZhHref}}"{{if eq .Lang.Code "zh-CN"}} class="active"{{end}}>{{t .Lang "nav.lang.zh"}}</a>
         <a href="{{.EnHref}}"{{if eq .Lang.Code "en-US"}} class="active"{{end}}>{{t .Lang "nav.lang.en"}}</a>
@@ -943,7 +1129,7 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
   {{end}}
 
   <footer>
-    <div>fast-git · <a href="/health">{{t .Lang "footer.health"}}</a> · <a href="/stats">{{t .Lang "footer.stats"}}</a></div>
+    <div>KuGit · <a href="/health">{{t .Lang "footer.health"}}</a> · <a href="/stats">{{t .Lang "footer.stats"}}</a></div>
     <div style="margin-top:8px">{{t .Lang "footer.suffix"}}</div>
   </footer>
 </div>
@@ -1098,7 +1284,7 @@ func (s *server) handleLanding(w http.ResponseWriter, r *http.Request, l lang) {
 		// Changelog: show up to 5 most recent entries.
 		n := 5
 		if n > len(rels) { n = len(rels) }
-		for _, rel := rels[:n] {
+		for _, rel := range rels[:n] {
 			data.Changelog = append(data.Changelog, landingRelease{
 				Version:           rel.Version,
 				ReleaseNotes:      rel.ReleaseNotes,
@@ -1138,14 +1324,8 @@ func (s *server) handleDownloadLatestRedirect(w http.ResponseWriter, r *http.Req
 	// (no OS-fallback) is correct here: each portal tile is
 	// pre-checked for strict (os,arch) existence, so a request
 	// arriving here is one the user explicitly chose.
-	osName := r.URL.Query().Get("os")
-	arch := r.URL.Query().Get("arch")
-	if osName == "" {
-		osName = "windows"
-	}
-	if arch == "" {
-		arch = "amd64"
-	}
+	osName := sanitizeOSArch(r.URL.Query().Get("os"), "windows")
+	arch := sanitizeOSArch(r.URL.Query().Get("arch"), "amd64")
 	asset := s.releases.pickAssetStrict(rel, osName, arch)
 	if asset == nil || asset.LocalPath == "" {
 		http.Error(w, "no asset for "+osName+"/"+arch, http.StatusNotFound)

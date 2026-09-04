@@ -8,4 +8,4 @@
 // are plain vertical rows in the main tree - not borders, not subLayouts -
 // so every tab can be dragged anywhere. v10/v11 border+subLayout shapes are
 // discarded; showPanel restores are plain addTab again.
-export const LAYOUT_STORAGE_KEY = 'fastgit-layout-v13';
+export const LAYOUT_STORAGE_KEY = 'kugit-layout-v13';

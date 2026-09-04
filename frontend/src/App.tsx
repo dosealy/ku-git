@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import './App.css';
-import {CheckEnvironment, CheckUpdate, CurrentVersion, UpdateBaseURL, WatchRepo} from '../wailsjs/go/service/RepoService';
+import {CheckEnvironment, CheckUpdate, CurrentVersion, GetPlatformInfo, UpdateBaseURL, WatchRepo} from '../wailsjs/go/service/RepoService';
 import {EventsOn} from '../wailsjs/runtime/runtime';
 import type {service} from '../wailsjs/go/models';
 import {AppShell} from './components/Shell/AppShell';
@@ -173,9 +173,13 @@ function App() {
         let cancelled = false;
         (async () => {
             try {
-                const [baseURL, version] = await Promise.all([UpdateBaseURL(), CurrentVersion()]);
+                const [baseURL, version, platform] = await Promise.all([
+                    UpdateBaseURL(),
+                    CurrentVersion(),
+                    GetPlatformInfo(),
+                ]);
                 if (cancelled) return;
-                useTelemetryStore.getState().start(baseURL, version);
+                useTelemetryStore.getState().start(baseURL, version, platform.os, platform.arch);
             } catch {
                 // 静默：环境检测失败时心跳毫无意义
             }
@@ -298,7 +302,7 @@ function App() {
         return (
             <div id="App" className="centered error-screen">
                 <h1>未检测到 git</h1>
-                <p>fast-git 需要系统安装 git 并加入 PATH 才能运行。</p>
+                <p>KuGit 需要系统安装 git 并加入 PATH 才能运行。</p>
                 <p className="hint">
                     Windows: <code>winget install Git.Git</code> &nbsp;|&nbsp;
                     macOS: <code>brew install git</code> &nbsp;|&nbsp;

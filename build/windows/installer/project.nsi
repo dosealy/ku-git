@@ -79,7 +79,7 @@ OutFile "..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the inst
     InstallDir "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}"
   !endif
 !else
-  # fast-git 默认安装到用户目录（$LOCALAPPDATA\Programs\fast-git），
+  # KuGit 默认安装到用户目录（$LOCALAPPDATA\Programs\KuGit），
   # 不需 UAC，并且自更新 helper（minio/selfupdate）能直接写当前 exe 同目录。
   InstallDir "$LOCALAPPDATA\Programs\${INFO_PRODUCTNAME}"
 !endif

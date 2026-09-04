@@ -1,6 +1,6 @@
-# fast-git publish server
+# KuGit publish server
 
-Tiny Go HTTP service that powers two jobs for the fast-git desktop client:
+Tiny Go HTTP service that powers two jobs for the KuGit desktop client:
 
 1. **Self-update channel** — `GET /updates/latest` returns the newest
    release's metadata (version, download URL, sha256, size,
@@ -112,7 +112,7 @@ Optional flags: `-Mandatory` to force the upgrade prompt, `-DataDir`
 to override the local data dir, `-ReleasesPath` to point at a
 non-default catalogue.
 
-For a dry-run / CI integration, set `PUBLISH_RSYNC_TARGET=host:/srv/fast-git/`
+For a dry-run / CI integration, set `PUBLISH_RSYNC_TARGET=host:/srv/kugit/`
 and the script will rsync the staged artifact + updated
 `releases.json` to your server.
 
@@ -122,7 +122,7 @@ and the script will rsync the staged artifact + updated
 2. Runs `wails build -platform windows/amd64` with `-ldflags
    "-X main.version=$Version"`.
 3. Computes the installer's SHA-256.
-4. Copies it into `cmd/server/data/uploads/fast-git-setup-{ver}-windows-amd64.exe`
+4. Copies it into `cmd/server/data/uploads/KuGit-setup-{ver}-windows-amd64.exe`
    (sizes are auto-filled by the server at load time, so the JSON
    only needs the hash).
 5. Prepends a new entry to `cmd/server/releases.json` (newest first).
@@ -142,14 +142,14 @@ next heartbeat + background check (within ~60s).
    ```
 
 2. Compute sha256 and copy the `.exe` into the uploads dir using the
-   naming convention `fast-git-setup-{ver}-{os}-{arch}.exe` (e.g.
-   `fast-git-setup-0.1.0-windows-amd64.exe`):
+   naming convention `KuGit-setup-{ver}-{os}-{arch}.exe` (e.g.
+   `KuGit-setup-0.1.0-windows-amd64.exe`):
 
    ```bash
-   sha256sum build/bin/fast-git-setup.exe \
+   sha256sum build/bin/KuGit-setup.exe \
      | awk '{print $1}' \
-     | xargs -I {} cp build/bin/fast-git-setup.exe \
-           data/uploads/fast-git-setup-0.1.0-windows-amd64.exe
+     | xargs -I {} cp build/bin/KuGit-setup.exe \
+           data/uploads/KuGit-setup-0.1.0-windows-amd64.exe
    ```
 
 3. Edit `cmd/server/releases.json` and prepend a new entry at the top
@@ -176,15 +176,30 @@ next heartbeat + background check (within ~60s).
 
 ## Configuration
 
-| Flag        | Env var       | Default            | Notes |
-| ----------- | ------------- | ------------------ | ----- |
-| `-addr`     | —             | `:8080`            | Listen address. |
-| `-data`     | —             | `./data`           | Holds `fastgit.db` + `uploads/`. |
-| `-releases` | —             | `./releases.json`  | Catalogue file. Hot-reloaded. |
+| Flag        | Env var    | Default            | Notes |
+| ----------- | ---------- | ------------------ | ----- |
+| `-addr`     | `ADDR`     | `:8080`            | Listen address. |
+| `-data`     | `DATA`     | `./data`           | Holds `kugit.db` + `uploads/`. |
+| `-releases` | `RELEASES` | `./releases.json`  | Catalogue file. Hot-reloaded. |
 
-In Docker compose, `-addr` is overridden by `ADDR=:8080` in the
-environment; `-data` becomes `/data`; `-releases` becomes
-`/releases.json` (the volume-mounted catalogue).
+An explicit CLI flag always wins over the matching env var. The Docker
+image and `docker-compose.yml` set `ADDR` / `DATA` / `RELEASES`.
+
+### Hardening notes
+
+- **`POST /heartbeat`** is rate-limited per client IP (token bucket,
+  ~1 req / 30 s, burst 10). Honours `X-Forwarded-For` / `X-Real-IP`, so
+  run it behind a proxy that sets those.
+- The `heartbeats` table is swept daily; rows older than 30 days are
+  deleted (the widest stats window is 7-day WAU).
+- `500` responses carry a generic `{"error":"internal error"}`; the real
+  cause is logged server-side only.
+- `?os=` / `?arch=` are constrained to `[A-Za-z0-9_-]{1,20}` before use.
+- Installer assets in `releases.json` carry a `sig` field — a base64
+  Ed25519 signature over the raw file, produced by `build/publish.ps1`.
+  The desktop client refuses to apply an update whose `sig` doesn't
+  verify against its embedded public key, so the server never needs to
+  be trusted for update integrity.
 
 ## Storage
 
@@ -196,5 +211,5 @@ SQLite via `modernc.org/sqlite` (pure Go, no cgo). Two tables:
 
 WAL journal mode is enabled; concurrent heartbeats from many clients
 won't lock each other out. To wipe counters, delete the
-`cmd/server/data/fastgit.db` file (uploads are kept separately in
+`cmd/server/data/kugit.db` file (uploads are kept separately in
 `cmd/server/data/uploads/`).

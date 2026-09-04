@@ -3,14 +3,17 @@ package service
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"sync"
 
-	"fast-git/internal/updater"
+	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"kugit/internal/updater"
 )
 
 // UpdaterConfig wires the updater to the running RepoService. Version is
 // injected from main.go via -ldflags; BaseURL can be overridden by the
-// FASTGIT_UPDATE_URL environment variable (the default lives in
+// KUGIT_UPDATE_URL environment variable (the default lives in
 // internal/updater).
 type UpdaterConfig struct {
 	Version string
@@ -69,7 +72,7 @@ type UpdateProgress struct {
 }
 
 // DownloadUpdate fetches the binary described by info into the per-user
-// update directory (e.g. %APPDATA%\fast-git\update), verifying sha256
+// update directory (e.g. %APPDATA%\kugit\update), verifying sha256
 // before returning the absolute path. Progress events are emitted on
 // "update:progress".
 func (s *RepoService) DownloadUpdate(info *updater.UpdateInfo) (string, error) {
@@ -87,20 +90,25 @@ func (s *RepoService) DownloadUpdate(info *updater.UpdateInfo) (string, error) {
 	})
 }
 
-// ApplyUpdate hands the previously-downloaded installer to minio/selfupdate.
-// On success, the current fast-git.exe is replaced and the process exits
+// ApplyUpdate re-verifies the previously-downloaded installer (sha256 +
+// Ed25519 signature, straight off disk) and hands it to minio/selfupdate.
+// On success, the current KuGit.exe is replaced and the process exits
 // (the helper re-launches the new binary). The caller should not expect
-// this to return on success.
-func (s *RepoService) ApplyUpdate(localPath string) error {
+// this to return on success. info must be the same metadata that
+// DownloadUpdate was called with.
+func (s *RepoService) ApplyUpdate(localPath string, info *updater.UpdateInfo) error {
 	if localPath == "" {
 		return fmt.Errorf("missing local path")
+	}
+	if info == nil {
+		return fmt.Errorf("missing update info")
 	}
 	if _, err := os.Stat(localPath); err != nil {
 		return err
 	}
 	s.updater.mu.Lock()
 	defer s.updater.mu.Unlock()
-	return updater.Apply(localPath)
+	return updater.Apply(localPath, info)
 }
 
 // CurrentVersion returns the build-time-injected version string, useful
@@ -123,6 +131,30 @@ func (s *RepoService) UpdateBaseURL() string {
 		return updater.DefaultBaseURL
 	}
 	return s.updater.cfg.BaseURL
+}
+
+// PlatformInfo reports the real OS/arch of the running build so the
+// frontend's heartbeat carries accurate values instead of a hardcoded
+// "windows/amd64" (which skews telemetry once arm64 / other builds ship).
+type PlatformInfo struct {
+	OS   string `json:"os"`
+	Arch string `json:"arch"`
+}
+
+// GetPlatformInfo returns the current OS/arch. It prefers the Wails
+// runtime's view (correct even under Rosetta-style translation) and falls
+// back to the Go build constants.
+func (s *RepoService) GetPlatformInfo() PlatformInfo {
+	info := PlatformInfo{OS: runtime.GOOS, Arch: runtime.GOARCH}
+	if s.ctx != nil {
+		if env := wailsRuntime.Environment(s.ctx); env.Platform != "" {
+			info.OS = env.Platform
+			if env.Arch != "" {
+				info.Arch = env.Arch
+			}
+		}
+	}
+	return info
 }
 
 // CancelUpdateDownload is a placeholder for future cancellation support.

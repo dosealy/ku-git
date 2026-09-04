@@ -2,7 +2,7 @@ import {WindowSetDarkTheme, WindowSetLightTheme} from '../wailsjs/runtime/runtim
 
 export type Theme = 'light' | 'dark';
 
-const STORAGE_KEY = 'fastgit-theme';
+const STORAGE_KEY = 'kugit-theme';
 
 function systemPrefersDark(): boolean {
     return window.matchMedia('(prefers-color-scheme: dark)').matches;

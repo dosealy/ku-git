@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"fast-git/internal/gitcli"
-	"fast-git/internal/gitmodel"
+	"kugit/internal/gitcli"
+	"kugit/internal/gitmodel"
 )
 
 // initTestRepo creates a temp git repo with one committed file and one
@@ -53,7 +53,7 @@ func initTestRepo(t *testing.T) string {
 }
 
 func TestRepoServiceOpenAndStatus(t *testing.T) {
-	t.Setenv("FASTGIT_CONFIG_DIR", t.TempDir())
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
 	dir := initTestRepo(t)
 	svc := NewRepoService(gitcli.NewRunner(""))
 
@@ -120,7 +120,7 @@ func TestRepoServiceDiffFile(t *testing.T) {
 }
 
 func TestRepoServiceAddRepoToListNonGit(t *testing.T) {
-	t.Setenv("FASTGIT_CONFIG_DIR", t.TempDir())
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
 	dir := t.TempDir()
 	svc := NewRepoService(gitcli.NewRunner(""))
 
@@ -146,7 +146,7 @@ func TestRepoServiceAddRepoToListNonGit(t *testing.T) {
 }
 
 func TestRepoServiceOpenNonRepo(t *testing.T) {
-	t.Setenv("FASTGIT_CONFIG_DIR", t.TempDir())
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
 	svc := NewRepoService(gitcli.NewRunner(""))
 	if _, err := svc.OpenRepository(t.TempDir()); err == nil {
 		t.Error("OpenRepository() error = nil, want error for non-repo directory")
@@ -154,7 +154,7 @@ func TestRepoServiceOpenNonRepo(t *testing.T) {
 }
 
 func TestRepoServiceGroupsAndRepoList(t *testing.T) {
-	t.Setenv("FASTGIT_CONFIG_DIR", t.TempDir())
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
 	dir := initTestRepo(t)
 	svc := NewRepoService(gitcli.NewRunner(""))
 
@@ -213,7 +213,7 @@ func TestRepoServiceGroupsAndRepoList(t *testing.T) {
 }
 
 func TestRepoServiceListReposHandlesDeletedPath(t *testing.T) {
-	t.Setenv("FASTGIT_CONFIG_DIR", t.TempDir())
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
 	dir := t.TempDir() // deleted immediately below, so summarize() must hit an error path, not panic
 	svc := NewRepoService(gitcli.NewRunner(""))
 	svc.state.AddRepo(dir, "gone", "")
@@ -229,7 +229,7 @@ func TestRepoServiceListReposHandlesDeletedPath(t *testing.T) {
 }
 
 func TestRepoServiceTrackingBranch(t *testing.T) {
-	t.Setenv("FASTGIT_CONFIG_DIR", t.TempDir())
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
 
 	// Set up a bare "remote" repo and a local clone tracking nothing yet.
 	remoteDir := t.TempDir()
@@ -279,7 +279,7 @@ func TestRepoServiceTrackingBranch(t *testing.T) {
 }
 
 func TestRepoServiceListBranchesAndCheckout(t *testing.T) {
-	t.Setenv("FASTGIT_CONFIG_DIR", t.TempDir())
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
 	dir := initTestRepo(t)
 
 	run := func(args ...string) {
@@ -342,7 +342,7 @@ func TestRepoServiceListBranchesAndCheckout(t *testing.T) {
 }
 
 func TestRepoServiceCheckoutConflict(t *testing.T) {
-	t.Setenv("FASTGIT_CONFIG_DIR", t.TempDir())
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
 	dir := initTestRepo(t)
 
 	run := func(args ...string) {
@@ -620,7 +620,7 @@ func hasLocalBranch(list *BranchList, name string) bool {
 }
 
 func TestRepoServiceRemoteManagement(t *testing.T) {
-	t.Setenv("FASTGIT_CONFIG_DIR", t.TempDir())
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
 	dir := initTestRepo(t)
 	svc := NewRepoService(gitcli.NewRunner(""))
 
@@ -659,7 +659,7 @@ func TestRepoServiceRemoteManagement(t *testing.T) {
 // Push/Pull/Fetch must not panic when s.ctx is nil (Startup not called, as
 // in these tests) — emitProgress should just skip emitting the Wails event.
 func TestRepoServicePushPullFetchWithoutWailsContext(t *testing.T) {
-	t.Setenv("FASTGIT_CONFIG_DIR", t.TempDir())
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
 
 	bareDir := t.TempDir()
 	bareCmd := exec.Command("git", "init", "--bare", "-b", "main")
@@ -791,7 +791,7 @@ func TestRepoServiceLogTopologyMaxCount(t *testing.T) {
 // Startup, which these tests never invoke.
 func pollTestService(t *testing.T) *RepoService {
 	t.Helper()
-	t.Setenv("FASTGIT_CONFIG_DIR", t.TempDir())
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
 	svc := NewRepoService(gitcli.NewRunner(""))
 	svc.ctx = context.Background()
 	svc.statusPollInterval = 30 * time.Millisecond

@@ -29,7 +29,7 @@ export const DEFAULT_LANGUAGE: LanguageCode = 'zh-CN'
 
 // localStorage key persisted by the language switcher. Read by
 // LanguageDetector and by the settings panel.
-export const LANG_STORAGE_KEY = 'fast-git.lang'
+export const LANG_STORAGE_KEY = 'kugit.lang'
 
 // initI18n is idempotent. main.tsx calls it before render; tests can
 // also call it. If i18next is already initialised we reconfigure

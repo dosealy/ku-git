@@ -60,13 +60,22 @@ func (r *Runner) ListWorktrees(ctx context.Context, dir string) ([]Worktree, err
 // AddWorktree creates a new working tree at path checking out ref
 // (branch name or sha). `git worktree add <path> <ref>`.
 func (r *Runner) AddWorktree(ctx context.Context, dir, path, ref string) error {
-	_, err := r.RunAsUser(ctx, dir, "worktree", "add", path, ref)
+	if err := validateRefArg("路径", path); err != nil {
+		return err
+	}
+	if err := validateRefArg("分支/提交", ref); err != nil {
+		return err
+	}
+	_, err := r.RunAsUser(ctx, dir, "worktree", "add", "--", path, ref)
 	return err
 }
 
 // RemoveWorktree deletes the working tree at path (`git worktree remove`).
 func (r *Runner) RemoveWorktree(ctx context.Context, dir, path string) error {
-	_, err := r.RunAsUser(ctx, dir, "worktree", "remove", path)
+	if err := validateRefArg("路径", path); err != nil {
+		return err
+	}
+	_, err := r.RunAsUser(ctx, dir, "worktree", "remove", "--", path)
 	return err
 }
 

@@ -1,6 +1,6 @@
 version: "3.9"
 
-# Local-development compose file for the fast-git publish server.
+# Local-development compose file for the KuGit publish server.
 #
 #   docker compose -f cmd/server/docker-compose.yml up
 #
@@ -14,8 +14,8 @@ services:
     build:
       context: ../..
       dockerfile: cmd/server/Dockerfile
-    image: fast-git-server:dev
-    container_name: fast-git-server
+    image: kugit-server:dev
+    container_name: kugit-server
     restart: unless-stopped
     ports:
       - "8080:8080"

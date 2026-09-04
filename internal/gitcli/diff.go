@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"fast-git/internal/gitmodel"
+	"kugit/internal/gitmodel"
 )
 
 // ParseDiff parses the output of a unified `git diff` invocation scoped to a

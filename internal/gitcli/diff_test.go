@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"fast-git/internal/gitmodel"
+	"kugit/internal/gitmodel"
 )
 
 func TestParseDiffSingleHunk(t *testing.T) {

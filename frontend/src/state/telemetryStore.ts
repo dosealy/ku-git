@@ -6,7 +6,7 @@ import {create} from 'zustand';
 // 隐私说明：本 store 只保存一个随机生成的 instance_id，
 // 不上传任何仓库路径、用户名、邮箱。
 
-const STORAGE_KEY = 'fast-git.instance-id';
+const STORAGE_KEY = 'kugit.instance-id';
 const HEARTBEAT_INTERVAL_MS = 60_000;
 
 function randomUUID(): string {
@@ -46,21 +46,27 @@ function loadOrCreateInstanceID(): string {
 interface TelemetryState {
     instanceId: string;
     started: boolean;
-    start: (baseURL: string, version: string) => void;
+    start: (baseURL: string, version: string, os: string, arch: string) => void;
     stop: () => void;
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
 
-async function sendHeartbeat(baseURL: string, instanceId: string, version: string): Promise<void> {
+async function sendHeartbeat(
+    baseURL: string,
+    instanceId: string,
+    version: string,
+    os: string,
+    arch: string,
+): Promise<void> {
     try {
         await fetch(`${baseURL.replace(/\/+$/, '')}/heartbeat`, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
                 instanceId,
-                os: 'windows',
-                arch: 'amd64',
+                os: os || 'unknown',
+                arch: arch || 'unknown',
                 version,
             }),
             // keepalive 让页面关闭时也能尽力完成
@@ -74,14 +80,14 @@ async function sendHeartbeat(baseURL: string, instanceId: string, version: strin
 export const useTelemetryStore = create<TelemetryState>((set, get) => ({
     instanceId: loadOrCreateInstanceID(),
     started: false,
-    start: (baseURL, version) => {
+    start: (baseURL, version, os, arch) => {
         if (get().started) return;
         set({started: true});
         const {instanceId} = get();
         // 启动时立刻打一发
-        void sendHeartbeat(baseURL, instanceId, version);
+        void sendHeartbeat(baseURL, instanceId, version, os, arch);
         timer = setInterval(() => {
-            void sendHeartbeat(baseURL, instanceId, version);
+            void sendHeartbeat(baseURL, instanceId, version, os, arch);
         }, HEARTBEAT_INTERVAL_MS);
     },
     stop: () => {

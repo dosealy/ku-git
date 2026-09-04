@@ -53,11 +53,13 @@ function groupRemoteBranches(remoteBranches: string[]): Map<string, string[]> {
 }
 
 // 领先/落后用 SmartGit 风格显示:数字在箭头外侧--
-// 领先 2 >,落后 < 1,分叉 2 > < 1。与仓库树/状态栏同款。
+// 领先 2 >,落后 < 1,分叉 2 > < 1,与上游完全一致时显示 =。
+// 与仓库树/状态栏同款。仅在分支配置了上游时才调用。
 function aheadBehindText(ahead: number, behind: number): string {
     if (ahead > 0 && behind > 0) return `${ahead} > < ${behind}`;
     if (ahead > 0) return `${ahead} >`;
-    return `< ${behind}`;
+    if (behind > 0) return `< ${behind}`;
+    return '=';
 }
 
 // 远程仓库的悬停提示:fetch 优先,若与 push 不同则同时展示 push。
@@ -672,8 +674,19 @@ export function BranchTreePanel() {
                                 >
                                     <span className="chev" />
                                     <span className="branch-name">{b.name}</span>
-                                    {(b.ahead > 0 || b.behind > 0) && (
-                                        <span className="branch-track">{aheadBehindText(b.ahead, b.behind)}</span>
+                                    {b.upstream && (
+                                        <span
+                                            className={`branch-track${
+                                                b.ahead === 0 && b.behind === 0 ? ' synced' : ''
+                                            }`}
+                                            title={
+                                                b.ahead === 0 && b.behind === 0
+                                                    ? `与 ${b.upstream} 一致`
+                                                    : `相对 ${b.upstream}：领先 ${b.ahead}，落后 ${b.behind}`
+                                            }
+                                        >
+                                            {aheadBehindText(b.ahead, b.behind)}
+                                        </span>
                                     )}
                                     {b.upstream && <span className="branch-upstream">{b.upstream}</span>}
                                     {b.isHead && <span className="branch-badge">HEAD</span>}

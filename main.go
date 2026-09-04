@@ -10,8 +10,8 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 
-	"fast-git/internal/gitcli"
-	"fast-git/internal/service"
+	"kugit/internal/gitcli"
+	"kugit/internal/service"
 )
 
 //go:embed all:frontend/dist
@@ -33,7 +33,7 @@ func main() {
 		switch os.Args[1] {
 		case "get", "store", "erase":
 			if err := gitcli.RunCredentialHelper(os.Args[1]); err != nil {
-				fmt.Fprintln(os.Stderr, "fast-git credential helper:", err)
+				fmt.Fprintln(os.Stderr, "KuGit credential helper:", err)
 				os.Exit(1)
 			}
 			return
@@ -44,7 +44,7 @@ func main() {
 	repoService := service.NewRepoService(gitcli.NewRunner(""))
 	repoService.InitUpdater(service.UpdaterConfig{
 		Version: version,
-		BaseURL: os.Getenv("FASTGIT_UPDATE_URL"),
+		BaseURL: os.Getenv("KUGIT_UPDATE_URL"),
 	})
 	// Register ourselves as git's first credential helper (ours ahead
 	// of GCM; see SetCredentialHelper). After this, any git command
@@ -52,7 +52,7 @@ func main() {
 	gitcli.SetCredentialHelper()
 
 	err := wails.Run(&options.App{
-		Title:  "fast-git",
+		Title:  "KuGit",
 		Width:  1024,
 		Height: 768,
 		AssetServer: &assetserver.Options{

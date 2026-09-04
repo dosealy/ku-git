@@ -29,17 +29,17 @@ type CredentialInfo struct {
 }
 
 // credentialsFile returns the store path. It intentionally shares the
-// FASTGIT_CONFIG_DIR override (and the default <user-config>/fast-git
+// KUGIT_CONFIG_DIR override (and the default <user-config>/kugit
 // location) with appstate, so test runs get an isolated store too.
 func credentialsFile() (string, error) {
-	dir := os.Getenv("FASTGIT_CONFIG_DIR")
+	dir := os.Getenv("KUGIT_CONFIG_DIR")
 	if dir == "" {
 		var err error
 		dir, err = os.UserConfigDir()
 		if err != nil {
 			return "", err
 		}
-		dir = filepath.Join(dir, "fast-git")
+		dir = filepath.Join(dir, "kugit")
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -109,6 +109,17 @@ func entryMatches(e CredentialEntry, protocol, host string) bool {
 func SaveCredential(protocol, host, username, password string) error {
 	if host == "" {
 		return fmt.Errorf("host 不能为空")
+	}
+	// The git credential helper protocol is line-based ("key=value\n").
+	// A newline or NUL in any field would let a stored value inject
+	// extra protocol lines (a spoofed host/path/url) when we echo the
+	// credential back on `get`. Reject them at the door.
+	for _, f := range []struct{ name, v string }{
+		{"protocol", protocol}, {"host", host}, {"username", username}, {"password", password},
+	} {
+		if strings.ContainsAny(f.v, "\x00\n\r") {
+			return fmt.Errorf("凭据字段 %s 包含非法控制字符", f.name)
+		}
 	}
 	enc, err := encryptSecret(password)
 	if err != nil {
@@ -203,17 +214,24 @@ func ListCredentialInfos() ([]CredentialInfo, error) {
 //
 // See RunCredentialHelper for the CLI entry point wiring in main.go.
 
-// readCredentialRequest parses stdin until blank line / EOF.
+// readCredentialRequest parses stdin until blank line / EOF. Uses a
+// bufio.Reader (not Scanner) so an unusually long value — a long-lived
+// PAT, a signed JWT used as a password — isn't silently truncated at
+// Scanner's 64KiB token limit. Total input is still bounded.
 func readCredentialRequest(r io.Reader) map[string]string {
 	kv := map[string]string{}
-	scanner := bufio.NewScanner(r)
-	for scanner.Scan() {
-		line := scanner.Text()
+	br := bufio.NewReader(io.LimitReader(r, 1<<20)) // 1 MiB hard cap
+	for {
+		line, err := br.ReadString('\n')
+		line = strings.TrimRight(line, "\r\n")
 		if line == "" {
-			break
+			break // blank line terminates the request (or EOF with no data)
 		}
 		if k, v, ok := strings.Cut(line, "="); ok {
 			kv[k] = v
+		}
+		if err != nil {
+			break // EOF or read error after consuming the final line
 		}
 	}
 	return kv
@@ -234,6 +252,12 @@ func RunCredentialHelper(op string) error {
 			return err
 		}
 		if ok {
+			// Guard against a legacy store entry (written before
+			// SaveCredential rejected control chars) smuggling extra
+			// protocol lines back to git.
+			if strings.ContainsAny(username, "\x00\n\r") || strings.ContainsAny(password, "\x00\n\r") {
+				return fmt.Errorf("存储的凭据包含非法控制字符，已拒绝")
+			}
 			fmt.Printf("username=%s\n", username)
 			fmt.Printf("password=%s\n", password)
 		}

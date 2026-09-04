@@ -1,4 +1,4 @@
-// Package license provides feature-gating infrastructure for fast-git.
+// Package license provides feature-gating infrastructure for KuGit.
 //
 // The package defines two tiers:
 //   - TierFree: core Git operations, sufficient for everyday use.
@@ -168,6 +168,7 @@ type FeatureFlags struct {
 type Manager struct {
 	mu          sync.RWMutex
 	current     *License
+	pendingKey  string            // key read from disk, not yet cryptographically verified
 	pubKey      ed25519.PublicKey // nil = no key verification (activation disabled)
 	storagePath string            // where license key is persisted
 }
@@ -266,11 +267,18 @@ func (m *Manager) ActivateLicense(key string) (*License, error) {
 
 // SetPublicKey configures the Ed25519 public key used for license
 // verification. Call this during Startup when the product is ready to
-// accept license keys.
+// accept license keys. Any key restored from disk by loadFromDisk is
+// (re)verified against this key now — an unverifiable key grants nothing.
 func (m *Manager) SetPublicKey(pub ed25519.PublicKey) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.pubKey = pub
+	if m.pendingKey != "" && pub != nil {
+		if lic, err := parseAndVerify(m.pendingKey, pub); err == nil {
+			m.current = lic
+		}
+		m.pendingKey = ""
+	}
 }
 
 // ClearLicense removes the active license (sign-out / reset).
@@ -318,21 +326,29 @@ func parseAndVerify(key string, pub ed25519.PublicKey) (*License, error) {
 		return nil, ErrInvalidKey
 	}
 
-	// The message that was signed is reconstructed from the key metadata.
-	// In production, the key will carry a JSON payload section; for now
-	// this is a placeholder that validates the signature format.
-	_ = sig // signature verification will use ed25519.Verify(pub, message, sig)
-
 	if len(pub) != ed25519.PublicKeySize {
 		return nil, ErrActivationDisabled
 	}
+	if len(sig) != ed25519.SignatureSize {
+		return nil, ErrSignatureInvalid
+	}
 
-	// TODO: When activation is enabled, parse the full payload from the key
-	// (email, expiry, machine ID) and call ed25519.Verify(pub, msg, sig).
-	// For now, return a minimal license.
+	// The signed message is the canonical key body: everything up to (and
+	// not including) the trailing signature segment. The license server
+	// signs exactly this string. Fail closed on any mismatch — never
+	// return a usable License without a valid signature.
+	//
+	// TODO: once the key carries a payload section (email, expiry,
+	// machineId), parse it here and fold those fields into both the
+	// verified message and the returned License.
+	msg := parts[0] + "-" + parts[1] + "-" + parts[2]
+	if !ed25519.Verify(pub, []byte(msg), sig) {
+		return nil, ErrSignatureInvalid
+	}
+
 	return &License{
-		Tier:  tier,
-		Key:   key,
+		Tier: tier,
+		Key:  key,
 	}, nil
 }
 
@@ -354,15 +370,11 @@ func (m *Manager) loadFromDisk() {
 	if key == "" {
 		return
 	}
-	// Try to parse without verification (pubKey may not be set yet).
-	// The tier is extracted but full verification happens on ActivateLicense.
-	parts := strings.SplitN(key, "-", 4)
-	if len(parts) >= 2 {
-		tier := Tier(strings.ToLower(parts[1]))
-		if tier == TierPro || tier == TierFree {
-			m.current = &License{Tier: tier, Key: key}
-		}
-	}
+	// Do NOT trust the tier encoded in the key yet: the file is
+	// user-writable, so believing "FG-PRO-..." on sight would let anyone
+	// self-upgrade by editing license.key. Stash it and let SetPublicKey
+	// verify the Ed25519 signature before it grants anything.
+	m.pendingKey = key
 }
 
 func (m *Manager) saveToDisk(key string) error {

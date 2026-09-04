@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"fast-git/internal/gitmodel"
+	"kugit/internal/gitmodel"
 )
 
 // CommitNode is one line of the topology-only walk: sha + parent shas, in
