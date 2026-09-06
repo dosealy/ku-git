@@ -108,7 +108,7 @@
     "upToDate": "You're up to date",
     "error": "Update check failed, please try again later",
     "downloading": "Downloading…",
-    "applying": "Installing…",
+    "applying": "Exiting and installing update…",
     "ready": "Update ready — restart to apply"
   },
   "toolbar": {

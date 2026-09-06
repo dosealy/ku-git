@@ -38,6 +38,10 @@ vendor/
 # build (fully reproducible, so it is not committed).
 build/darwin/icons.icns
 
+# Embeds icon/manifest/version info into the Go build (regenerated via
+# `wails3 generate syso` — see build/windows/Taskfile.yml).
+/wails_windows_amd64.syso
+
 
 # Release signing --------------------------------------------------------------
 # The Ed25519 private key used by build/publish.ps1 to sign installers.

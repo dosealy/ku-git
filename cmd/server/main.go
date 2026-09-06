@@ -452,6 +452,7 @@ func (s *server) handleUpdateDownload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", strconv.FormatInt(fi.Size(), 10))
 	w.Header().Set("ETag", `"`+asset.Sha256+`"`)
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fi.Name()))
 	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 }
 
@@ -811,7 +812,6 @@ var i18n = map[string]translations{
 		"meta.description":     "KuGit —— 更快、更轻、更顺手的 Git 客户端。下载最新版本、查看更新日志。",
 		"nav.download":         "下载",
 		"nav.changelog":        "更新日志",
-		"nav.github":           "GitHub",
 		"nav.lang.zh":          "中",
 		"nav.lang.en":          "En",
 		"hero.title":           "更快、更轻、更顺手的 Git 客户端",
@@ -827,13 +827,8 @@ var i18n = map[string]translations{
 		"tile.coming":          "敬请期待",
 		"tile.download":        "下载 .",
 		"changelog.mandatory":  "必装",
-		"footer.suffix":        "本页面随每次 /updates/latest 请求实时渲染",
-		"footer.health":        "服务状态",
-		"footer.stats":         "统计",
 		"hero.subtitle":        "界面清爽、操作直观的 Git 桌面客户端，让版本控制回归简单。",
 		"hero.cta.changelog":   "查看更新日志",
-		"hero.meta.autoupdate": "内置自动更新",
-		"hero.meta.signed":     "Ed25519 签名校验",
 		"section.features":     "为什么选择 KuGit",
 		"feat.fast.title":      "更快",
 		"feat.fast.body":       "Canvas 渲染的提交图谱与差异视图，大仓库也能流畅浏览。",
@@ -854,7 +849,6 @@ var i18n = map[string]translations{
 		"meta.description":     "KuGit — a faster, lighter, friendlier Git client. Download the latest release or browse the changelog.",
 		"nav.download":         "Download",
 		"nav.changelog":        "Changelog",
-		"nav.github":           "GitHub",
 		"nav.lang.zh":          "中",
 		"nav.lang.en":          "En",
 		"hero.title":           "A faster, lighter, friendlier Git client",
@@ -870,13 +864,8 @@ var i18n = map[string]translations{
 		"tile.coming":          "Coming soon",
 		"tile.download":        "Download .",
 		"changelog.mandatory":  "Required",
-		"footer.suffix":        "Re-rendered on every request — no cache.",
-		"footer.health":        "Service status",
-		"footer.stats":         "Stats",
 		"hero.subtitle":        "A clean, intuitive Git desktop client that makes version control simple again.",
 		"hero.cta.changelog":   "View changelog",
-		"hero.meta.autoupdate": "Built-in auto-update",
-		"hero.meta.signed":     "Ed25519 signature verified",
 		"section.features":     "Why KuGit",
 		"feat.fast.title":      "Faster",
 		"feat.fast.body":       "Canvas-rendered commit graph and diffs that stay smooth even on huge repositories.",
@@ -1048,6 +1037,7 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{t .Lang "meta.title"}}</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235a5bf0'/%3E%3Cstop offset='.55' stop-color='%239333ea'/%3E%3Cstop offset='1' stop-color='%230891b2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Cg transform='translate(6.4 6.4) scale(2.1333)' fill='none' stroke='%23fff' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Ccircle cx='18' cy='6' r='3'/%3E%3Cpath d='M18 9a9 9 0 0 1-9 9'/%3E%3C/g%3E%3C/svg%3E">
 <meta name="description" content="{{t .Lang "meta.description"}}">
 <style>
   :root { color-scheme: light dark; --bg:#f6f7fb; --fg:#10131f; --muted:#5d6579; --brand:#5a5bf0; --brand-2:#9333ea; --brand-3:#0891b2; --grad:linear-gradient(96deg,#5a5bf0,#9333ea 55%,#0891b2); --card:rgba(255,255,255,.72); --border:rgba(16,19,31,.08); --chip:rgba(90,91,240,.10); --grid:rgba(16,19,31,.05); --shadow:0 20px 50px -24px rgba(30,35,90,.35); --ring:0 0 0 1px rgba(90,91,240,.4); --radius:16px; }
@@ -1094,9 +1084,6 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
   .cta.primary:hover { transform:translateY(-1px); box-shadow:0 14px 30px -10px rgba(90,91,240,.8); }
   .cta.ghost { color:var(--fg); border:1px solid var(--border); background:var(--card); }
   .cta.ghost:hover { border-color:var(--brand); color:var(--brand); }
-  .hero-meta { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:26px; }
-  .chip { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:var(--chip); color:var(--muted); font-size:12.5px; }
-  .chip svg { width:13px; height:13px; color:var(--brand); }
   .hero.empty { padding:110px 0 90px; }
   .empty-icon { width:56px; height:56px; margin:0 auto 18px; display:block; color:var(--muted); opacity:.7; }
   section.block { padding:26px 0 8px; }
@@ -1131,11 +1118,6 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
   .tl-item h3 { margin:0 0 2px; font-size:16px; }
   .tl-item .date { color:var(--muted); font-size:12px; margin-bottom:8px; }
   .tl-item pre { background:transparent; margin:0; white-space:pre-wrap; font-family:inherit; font-size:14px; color:var(--muted); }
-  footer { margin-top:80px; padding:32px 0 44px; border-top:1px solid var(--border); color:var(--muted); font-size:13px; text-align:center; }
-  footer .foot-brand { font-weight:700; color:var(--fg); }
-  footer a { color:var(--muted); }
-  footer a:hover { color:var(--brand); }
-  footer .foot-tag { margin-top:6px; }
   @media (max-width:640px) {
     .nav-inner { height:auto; padding:10px 0; flex-wrap:wrap; }
     .nav-links { gap:14px; }
@@ -1165,7 +1147,6 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
     <nav class="nav-links">
       <a href="#download">{{t .Lang "nav.download"}}</a>
       <a href="#changelog">{{t .Lang "nav.changelog"}}</a>
-      <a href="https://gitee.com/irules/fast-git" rel="noopener">{{t .Lang "nav.github"}}</a>
       <span class="lang-switch">
         <a href="{{.ZhHref}}"{{if eq .Lang.Code "zh-CN"}} class="active"{{end}}>{{t .Lang "nav.lang.zh"}}</a>
         <a href="{{.EnHref}}"{{if eq .Lang.Code "en-US"}} class="active"{{end}}>{{t .Lang "nav.lang.en"}}</a>
@@ -1189,10 +1170,6 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
       <a class="cta ghost" href="{{.Latest.SourceURL}}">{{t .Lang "hero.cta.source"}}</a>
       {{end}}
       <a class="cta ghost" href="#changelog">{{t .Lang "hero.cta.changelog"}}</a>
-    </div>
-    <div class="hero-meta">
-      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>{{t .Lang "hero.meta.autoupdate"}}</span>
-      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>{{t .Lang "hero.meta.signed"}}</span>
     </div>
   </section>
   {{else}}
@@ -1267,12 +1244,6 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
     </div>
   </section>
   {{end}}
-
-  <footer>
-    <div><span class="foot-brand">KuGit</span> · <a href="/health">{{t .Lang "footer.health"}}</a> · <a href="/stats">{{t .Lang "footer.stats"}}</a></div>
-    <div class="foot-tag">{{t .Lang "hero.title"}}</div>
-    <div class="foot-tag">{{t .Lang "footer.suffix"}}</div>
-  </footer>
 </div>
 
 <script>

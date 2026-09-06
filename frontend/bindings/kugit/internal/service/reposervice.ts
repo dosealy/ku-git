@@ -130,11 +130,13 @@ export function AmendLastCommit(repoPath: string, message: string): $Cancellable
 
 /**
  * ApplyUpdate re-verifies the previously-downloaded installer (sha256 +
- * Ed25519 signature, straight off disk) and hands it to minio/selfupdate.
- * On success, the current KuGit.exe is replaced and the process exits
- * (the helper re-launches the new binary). The caller should not expect
- * this to return on success. info must be the same metadata that
- * DownloadUpdate was called with.
+ * Ed25519 signature, straight off disk) and schedules its silent install:
+ * a detached helper waits ~2s for this process to exit, runs the NSIS
+ * installer with /S and relaunches the new binary. On success the app is
+ * therefore shut down here (SetQuitApplication callback, briefly delayed
+ * so the RPC response reaches the frontend first) and ApplyUpdate returns
+ * normally. info must be the same metadata that DownloadUpdate was called
+ * with.
  */
 export function ApplyUpdate(localPath: string, info: updater$0.UpdateInfo | null): $CancellablePromise<void> {
     return $Call.ByID(3788735739, localPath, info);
@@ -932,6 +934,15 @@ export function SetEventEmitter(fn: any): $CancellablePromise<void> {
  */
 export function SetMergeToolConfig(repoPath: string, tool: string, path: string): $CancellablePromise<void> {
     return $Call.ByID(4159685322, repoPath, tool, path);
+}
+
+/**
+ * SetQuitApplication wires the shutdown used to hand control over to the
+ * scheduled silent installer (main.go injects app.Quit; tests leave it
+ * nil → ApplyUpdate succeeds without exiting).
+ */
+export function SetQuitApplication(fn: any): $CancellablePromise<void> {
+    return $Call.ByID(2551178441, fn);
 }
 
 /**

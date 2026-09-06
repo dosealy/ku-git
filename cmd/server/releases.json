@@ -1,10 +1,10 @@
 {
   "stable": [
     {
-      "version": "0.0.0",
+      "version": "1.0.0",
       "releasedAt": "2025-01-01T00:00:00Z",
       "mandatory": false,
-      "releaseNotes": "Initial placeholder release. Replace this entry with the first real build.\n\nTo publish a new version:\n1. Drop the installer into ./data/uploads/ matching the pattern KuGit-setup-{ver}-{os}-{arch}.exe (Windows example: KuGit-setup-0.1.0-windows-amd64.exe).\n2. Append a new entry at the top of stable[]. Newest must be index 0.\n3. Hot-reload: no restart needed; the next /updates/latest call will see the new file.\n",
+      "releaseNotes": "Local dev placeholder release. Replace this entry with a real build.\n\nTo publish a new version:\n1. Drop the installer into ./data/uploads/ matching the pattern KuGit-setup-{ver}-{os}-{arch}.exe (Windows example: KuGit-setup-1.0.0-windows-amd64.exe).\n2. Prepend a new entry at the top of stable[]. Newest must be index 0.\n3. Hot-reload: no restart needed; the next /updates/latest call will see the new file.\n",
       "assets": [
         {
           "os": "windows",

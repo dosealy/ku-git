@@ -5,6 +5,7 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"time"
 
 	"kugit/internal/updater"
 )
@@ -89,11 +90,13 @@ func (s *RepoService) DownloadUpdate(info *updater.UpdateInfo) (string, error) {
 }
 
 // ApplyUpdate re-verifies the previously-downloaded installer (sha256 +
-// Ed25519 signature, straight off disk) and hands it to minio/selfupdate.
-// On success, the current KuGit.exe is replaced and the process exits
-// (the helper re-launches the new binary). The caller should not expect
-// this to return on success. info must be the same metadata that
-// DownloadUpdate was called with.
+// Ed25519 signature, straight off disk) and schedules its silent install:
+// a detached helper waits ~2s for this process to exit, runs the NSIS
+// installer with /S and relaunches the new binary. On success the app is
+// therefore shut down here (SetQuitApplication callback, briefly delayed
+// so the RPC response reaches the frontend first) and ApplyUpdate returns
+// normally. info must be the same metadata that DownloadUpdate was called
+// with.
 func (s *RepoService) ApplyUpdate(localPath string, info *updater.UpdateInfo) error {
 	if localPath == "" {
 		return fmt.Errorf("missing local path")
@@ -106,7 +109,16 @@ func (s *RepoService) ApplyUpdate(localPath string, info *updater.UpdateInfo) er
 	}
 	s.updater.mu.Lock()
 	defer s.updater.mu.Unlock()
-	return updater.Apply(localPath, info)
+	if err := updater.Apply(localPath, info); err != nil {
+		return err
+	}
+	if s.quitApplication != nil {
+		go func() {
+			time.Sleep(600 * time.Millisecond)
+			s.quitApplication()
+		}()
+	}
+	return nil
 }
 
 // CurrentVersion returns the build-time-injected version string, useful

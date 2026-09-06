@@ -2,13 +2,13 @@ version: '3'
 
 # This information is used to generate the build assets.
 info:
-  companyName: "dongxingli"
+  companyName: "KuSoft"
   productName: "KuGit"
   productIdentifier: "club.sealy.kugit"
   description: "KuGit Desktop Git Client"
   copyright: "(c) 2026, dongxingli"
   comments: "KuGit - A Git Desktop Client"
-  version: "0.1.0"
+  version: "1.0.0"
 
 # Dev mode configuration
 dev_mode:

@@ -108,7 +108,7 @@
     "upToDate": "已是最新版本",
     "error": "检查更新失败，请稍后重试",
     "downloading": "正在下载…",
-    "applying": "正在安装…",
+    "applying": "正在退出并安装更新…",
     "ready": "更新已就绪，重启后生效"
   },
   "toolbar": {

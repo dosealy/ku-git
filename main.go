@@ -79,7 +79,8 @@ func main() {
 	})
 
 	// Inject the Wails bridges into RepoService so it stays wails-free
-	// (events, native dialogs, window state); see the setters' docs.
+	// (events, native dialogs, window state, app shutdown); see the
+	// setters' docs.
 	repoService.SetEventEmitter(func(name string, payload interface{}) {
 		app.Event.Emit(name, payload)
 	})
@@ -91,6 +92,7 @@ func main() {
 			PromptForSingleSelection()
 	})
 	repoService.SetWindowMinimisedCheck(win.IsMinimised)
+	repoService.SetQuitApplication(app.Quit)
 
 	if err := app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err.Error())

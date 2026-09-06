@@ -1,7 +1,8 @@
 // Package updater is the client-side half of KuGit's self-update flow.
-// Check is implemented locally (HTTP GET to /updates/latest) and Apply is
-// delegated to minio/selfupdate, which handles cross-platform atomic
-// replacement of the running executable via a forked helper process.
+// Check is implemented locally (HTTP GET to /updates/latest) and Apply
+// re-verifies the staged installer and schedules its silent installation:
+// a detached helper waits for this process to exit, then runs the NSIS
+// installer with /S and relaunches the freshly installed binary.
 //
 // Trust model: the downloaded installer is only applied after BOTH
 //   - its SHA-256 matches the value from /updates/latest, AND
@@ -16,7 +17,6 @@
 package updater
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -30,13 +30,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
-	"github.com/minio/selfupdate"
 )
 
 // ReleasePublicKeyB64 is the base64 (std) Ed25519 public key that release
@@ -44,7 +45,7 @@ import (
 // matching private key lives only in the release pipeline
 // (build/.release-signing-key, gitignored). Override at runtime with
 // KUGIT_UPDATE_PUBKEY for staging against a different signer.
-const ReleasePublicKeyB64 = "qB7U80DGfZFbgFFG55wvEF1Qe9vBmoDuVVFELAxWNXQ="
+const ReleasePublicKeyB64 = "LCKrJ53ZvCygVTHIG9CB3rguqZAx6OoDYXVtJd07Nck="
 
 // releasePublicKey returns the configured Ed25519 verification key, or an
 // error when none is set / it is malformed. A missing key is fatal for
@@ -100,7 +101,7 @@ type ProgressFn func(written, total int64)
 // DefaultBaseURL is the production publish server address. It can be
 // overridden at runtime via the KUGIT_UPDATE_URL environment variable
 // (handy for local development against a localhost:8080 server).
-const DefaultBaseURL = "https://update.kugit.dev"
+const DefaultBaseURL = "https://kugit.sealy.club"
 
 // maxInstallerBytes caps how large a downloaded installer we will buffer
 // and verify. A signed release is a few tens of MB; anything an order of
@@ -284,9 +285,12 @@ func DownloadInfo(ctx context.Context, baseURL string, info *UpdateInfo, dir str
 
 // Apply verifies installerPath one more time (sha256 + Ed25519 signature,
 // straight off disk — guards against a swap between download and apply)
-// and then runs minio/selfupdate, which fork-execs a helper, waits for the
-// parent to exit, atomically replaces the running executable, and
-// restarts. The current process is expected to terminate as a side effect.
+// and then schedules the silent install: a detached, hidden helper waits
+// for this process to exit, runs the NSIS installer with /S and relaunches
+// the freshly installed binary. The caller is expected to quit the
+// application right after Apply returns (see RepoService.ApplyUpdate) —
+// the delay inside the helper guarantees the installer never sees a
+// running KuGit.exe holding file locks.
 func Apply(installerPath string, info *UpdateInfo) error {
 	if info == nil {
 		return errors.New("nil update info")
@@ -309,9 +313,32 @@ func Apply(installerPath string, info *UpdateInfo) error {
 	if err := verifySignature(data, pubKey, info.Sig); err != nil {
 		return err
 	}
-	if err := selfupdate.Apply(bytes.NewReader(data), selfupdate.Options{}); err != nil {
-		return fmt.Errorf("selfupdate: %w", err)
+	return scheduleSilentInstall(installerPath)
+}
+
+// scheduleSilentInstall spawns a hidden cmd.exe whose stdin script first
+// waits (ping delay) for this process to exit, then runs the NSIS
+// installer with /S (silent, no wizard) and finally relaunches the app
+// from its current install location — which is exactly where the
+// installer just placed the new version. The script is fed via stdin
+// instead of argv so the embedded quoted paths never hit cmd.exe
+// arg-escaping pitfalls; HideWindow keeps the console invisible.
+func scheduleSilentInstall(installerPath string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("locate running executable: %w", err)
 	}
+	script := fmt.Sprintf(
+		"ping -n 3 127.0.0.1 >nul\r\n\"%s\" /S\r\nstart \"\" \"%s\"\r\n",
+		installerPath, exe,
+	)
+	cmd := exec.Command("cmd")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	cmd.Stdin = strings.NewReader(script)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("launch installer: %w", err)
+	}
+	go func() { _ = cmd.Wait() }()
 	return nil
 }
 

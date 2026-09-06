@@ -87,6 +87,11 @@ type RepoService struct {
 	// path ("" on cancel). nil in tests → callers report unavailable.
 	pickDir func(title string) (string, error)
 
+	// quitApplication tears the app down after a silent update install
+	// has been scheduled (main.go injects app.Quit; nil in tests →
+	// ApplyUpdate succeeds without exiting).
+	quitApplication func()
+
 	// userOpMu guards userOpDir/userOpDoneAt: the repo path and completion
 	// time of the most recent user-initiated git command (Runner.RunAsUser*
 	// — recorded in handleCommandOutput). The status poller consults them
@@ -490,6 +495,13 @@ func (s *RepoService) SetDirectoryPicker(fn func(title string) (string, error)) 
 // constructor default reports false).
 func (s *RepoService) SetWindowMinimisedCheck(fn func() bool) {
 	s.windowIsMinimised = fn
+}
+
+// SetQuitApplication wires the shutdown used to hand control over to the
+// scheduled silent installer (main.go injects app.Quit; tests leave it
+// nil → ApplyUpdate succeeds without exiting).
+func (s *RepoService) SetQuitApplication(fn func()) {
+	s.quitApplication = fn
 }
 
 func (s *RepoService) saveState() error {
