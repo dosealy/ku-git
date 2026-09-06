@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
-import {DiffFile, DiffFileAtCommit} from '../../../wailsjs/go/service/RepoService';
-import type {gitmodel} from '../../../wailsjs/go/models';
+import {DiffFile, DiffFileAtCommit} from '../../../bindings/kugit/internal/service/reposervice';
+import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
 import {CompareView} from './CompareView';
 import {DiffView} from './DiffView';
 import {useActiveRepoStore} from '../../state/activeRepoStore';

@@ -1,14 +1,11 @@
 package main
 
 import (
-	"context"
 	"embed"
 	"fmt"
 	"os"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"kugit/internal/gitcli"
 	"kugit/internal/service"
@@ -18,7 +15,7 @@ import (
 var assets embed.FS
 
 // version is injected at build time via -ldflags "-X main.version=vX.Y.Z".
-// Falls back to "dev" for `wails dev`.
+// Falls back to "dev" for `wails3 dev`.
 var version = "dev"
 
 func main() {
@@ -40,7 +37,6 @@ func main() {
 		}
 	}
 
-	app := NewApp()
 	repoService := service.NewRepoService(gitcli.NewRunner(""))
 	repoService.InitUpdater(service.UpdaterConfig{
 		Version: version,
@@ -51,25 +47,53 @@ func main() {
 	// the Runner spawns consults our DPAPI-encrypted store silently.
 	gitcli.SetCredentialHelper()
 
-	err := wails.Run(&options.App{
-		Title:  "KuGit",
-		Width:  1024,
-		Height: 768,
-		AssetServer: &assetserver.Options{
-			Assets: assets,
+	appSvc := NewApp(repoService)
+
+	var win *application.WebviewWindow
+
+	app := application.New(application.Options{
+		Name: "KuGit",
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "club.sealy.kugit",
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if win != nil {
+					win.Restore()
+					win.Focus()
+				}
+			},
 		},
-		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
-		OnStartup: func(ctx context.Context) {
-			app.startup(ctx)
-			repoService.Startup(ctx)
+		Services: []application.Service{
+			application.NewService(appSvc),
+			application.NewService(repoService),
 		},
-		Bind: []interface{}{
-			app,
-			repoService,
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
 		},
 	})
 
-	if err != nil {
-		println("Error:", err.Error())
+	win = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "KuGit",
+		Width:            1024,
+		Height:           768,
+		BackgroundColour: application.NewRGBA(27, 38, 54, 255),
+	})
+
+	// Inject the Wails bridges into RepoService so it stays wails-free
+	// (events, native dialogs, window state); see the setters' docs.
+	repoService.SetEventEmitter(func(name string, payload interface{}) {
+		app.Event.Emit(name, payload)
+	})
+	repoService.SetDirectoryPicker(func(title string) (string, error) {
+		return app.Dialog.OpenFile().
+			CanChooseDirectories(true).
+			CanChooseFiles(false).
+			SetTitle(title).
+			PromptForSingleSelection()
+	})
+	repoService.SetWindowMinimisedCheck(win.IsMinimised)
+
+	if err := app.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "Error:", err.Error())
+		os.Exit(1)
 	}
 }

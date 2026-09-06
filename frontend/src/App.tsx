@@ -1,8 +1,8 @@
 import {useEffect, useState} from 'react';
 import './App.css';
-import {CheckEnvironment, CheckUpdate, CurrentVersion, GetPlatformInfo, UpdateBaseURL, WatchRepo} from '../wailsjs/go/service/RepoService';
-import {EventsOn} from '../wailsjs/runtime/runtime';
-import type {service} from '../wailsjs/go/models';
+import {CheckEnvironment, CheckUpdate, CurrentVersion, GetPlatformInfo, UpdateBaseURL, WatchRepo} from '../bindings/kugit/internal/service/reposervice';
+import {Events} from '@wailsio/runtime';
+import type * as service from '../bindings/kugit/internal/service/models';
 import {AppShell} from './components/Shell/AppShell';
 import {AuthPrompt} from './components/Shell/AuthPrompt';
 import {ErrorBoundary} from './components/Shell/ErrorBoundary';
@@ -197,7 +197,7 @@ function App() {
             if (!v || v === 'dev') return;
             CheckUpdate()
                 .then((res) => {
-                    if (res.hasUpdate && res.info) {
+                    if (res && res.hasUpdate && res.info) {
                         useUpdateNoticeStore.getState().setAvailable(res.info.version);
                     } else {
                         useUpdateNoticeStore.getState().clear();
@@ -239,7 +239,8 @@ function App() {
         // re-evaluated on every store update. Depending on them here
         // would re-subscribe (off/on) on every store change, with a
         // brief window where events between Off and On are missed.
-        return EventsOn('repo:changed', (changedPath: string) => {
+        return Events.On('repo:changed', (ev) => {
+            const changedPath = ev.data as string;
             const s = useActiveRepoStore.getState();
             if (changedPath !== s.repoPath) return;
             // Echo suppression: every mutation we run ourselves (commit,
@@ -256,8 +257,8 @@ function App() {
     }, []);
 
     useEffect(() => {
-        return EventsOn('git:progress', (evt: ProgressEvent) => {
-            useProgressStore.getState().update(evt);
+        return Events.On('git:progress', (ev) => {
+            useProgressStore.getState().update(ev.data as ProgressEvent);
         });
     }, []);
 
@@ -265,8 +266,8 @@ function App() {
         // Each git invocation (anywhere in the app) arrives here, including
         // non-network commands. The store caps history at MAX_ENTRIES so
         // long sessions don't grow unbounded.
-        return EventsOn('git:output', (evt) => {
-            useOutputStore.getState().append(evt);
+        return Events.On('git:output', (ev) => {
+            useOutputStore.getState().append(ev.data);
         });
     }, []);
 

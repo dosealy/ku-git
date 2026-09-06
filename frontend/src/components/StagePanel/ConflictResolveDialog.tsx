@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {ReadConflictFile, ResolveConflictContent} from '../../../wailsjs/go/service/RepoService';
+import {ReadConflictFile, ResolveConflictContent} from '../../../bindings/kugit/internal/service/reposervice';
 import {toast} from '../../state/toastStore';
 
 /**

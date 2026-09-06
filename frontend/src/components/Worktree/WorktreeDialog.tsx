@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
-import type {gitcli, service} from '../../../wailsjs/go/models';
-import {AddWorktree, ListBranches, ListWorktrees} from '../../../wailsjs/go/service/RepoService';
+import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
+import type * as service from '../../../bindings/kugit/internal/service/models';
+import {AddWorktree, ListBranches, ListWorktrees} from '../../../bindings/kugit/internal/service/reposervice';
 import {useActivityLogStore} from '../../state/activityLogStore';
 
 // refname "refs/heads/xxx" -> "xxx"

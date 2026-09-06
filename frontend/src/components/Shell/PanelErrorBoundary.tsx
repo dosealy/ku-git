@@ -16,7 +16,7 @@ interface State {
  * "Error rendering component" string, which makes debugging painful. With
  * this boundary the real error / stack is shown instead, so we can tell
  * at a glance whether a problem comes from a hook, a missing prop, or a
- * malformed wailsjs binding response.
+ * malformed binding response.
  */
 export class PanelErrorBoundary extends Component<Props, State> {
     state: State = {err: null};

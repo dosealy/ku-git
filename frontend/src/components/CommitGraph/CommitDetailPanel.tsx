@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
-import type {gitmodel} from '../../../wailsjs/go/models';
-import {CommitDetail} from '../../../wailsjs/go/service/RepoService';
+import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
+import {CommitDetail} from '../../../bindings/kugit/internal/service/reposervice';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useCommitGraphStore} from '../../state/commitGraphStore';
 

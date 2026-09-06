@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
-import type {appstate, service} from '../../../wailsjs/go/models';
+import type * as appstate from '../../../bindings/kugit/internal/appstate/models';
+import type * as service from '../../../bindings/kugit/internal/service/models';
 import {
     AddGroup,
     DeleteGroup,
@@ -12,7 +13,7 @@ import {
     RemoveRepoFromList,
     RenameGroup,
     SetTrackingBranch,
-} from '../../../wailsjs/go/service/RepoService';
+} from '../../../bindings/kugit/internal/service/reposervice';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useActivityLogStore} from '../../state/activityLogStore';
 import {addRepoWithInit, registerRepoDir} from '../../actions/repoActions';
@@ -255,7 +256,7 @@ export function RepoTreePanel() {
         try {
             const summary = await SetTrackingBranch(trackingFor, branch);
             log(`已设置追踪分支 ${branch}`);
-            if (trackingFor === repoPath) updateSummary(summary);
+            if (trackingFor === repoPath && summary) updateSummary(summary);
         } catch (err) {
             setError(String(err));
         }

@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
-import type {gitcli} from '../../../wailsjs/go/models';
-import {Blame, FileHistory} from '../../../wailsjs/go/service/RepoService';
+import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
+import {Blame, FileHistory} from '../../../bindings/kugit/internal/service/reposervice';
 
 // 文件历史/Blame 弹窗：两个标签页。
 // - 历史：git log --follow，每行显示作者/日期/主题/增删行数

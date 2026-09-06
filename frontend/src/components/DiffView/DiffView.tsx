@@ -1,5 +1,5 @@
 import {Fragment} from 'react';
-import type {gitmodel} from '../../../wailsjs/go/models';
+import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {wordDiff, type WordToken} from './wordDiff';
 

@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import type {gitmodel} from '../../../wailsjs/go/models';
+import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
 
 function describeState(entry: gitmodel.StatusEntry): string {
     if (entry.conflicted) return '冲突';

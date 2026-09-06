@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,8 +17,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"kugit/internal/appstate"
 	"kugit/internal/gitcli"
@@ -74,9 +73,19 @@ type RepoService struct {
 	statusPollInterval time.Duration
 
 	// windowIsMinimised lets the status poller skip ticks nobody can see.
-	// Startup swaps the placeholder for the Wails-backed implementation;
-	// tests keep the default.
+	// main.go injects the real window implementation before app.Run; tests
+	// keep the constructor default. Same for emitFn/pickDir: RepoService
+	// itself never imports Wails — the closures are injected so this
+	// package stays testable with plain `go test`.
 	windowIsMinimised func() bool
+
+	// emitFn forwards a named event + payload to the frontend (the Wails
+	// Events.Emit bridge in production; nil in tests → events dropped).
+	emitFn func(name string, payload interface{})
+
+	// pickDir opens a native directory chooser and returns the chosen
+	// path ("" on cancel). nil in tests → callers report unavailable.
+	pickDir func(title string) (string, error)
 
 	// userOpMu guards userOpDir/userOpDoneAt: the repo path and completion
 	// time of the most recent user-initiated git command (Runner.RunAsUser*
@@ -161,13 +170,13 @@ func NewRepoService(runner *gitcli.Runner) *RepoService {
 // (status, rev-parse, log, branch listing, ...) deliberately do NOT
 // emit, since they'd otherwise flood the panel on every refresh.
 type OutputEvent struct {
-	Op      string `json:"op"`              // user-facing label, derived from args (e.g. "commit", "checkout")
-	Dir     string `json:"dir"`             // repo path (empty for non-repo commands like --version)
-	Command string `json:"command"`         // argv[1..] joined, e.g. "commit -F -"
-	Stdout  string `json:"stdout"`          // git's stdout
-	Stderr  string `json:"stderr"`          // git's stderr
-	OK      bool   `json:"ok"`              // true iff err is nil
-	Error   string `json:"error"`           // populated when OK is false; always present (no omitempty: a missing field arrives as undefined in JS and crashes the output panel)
+	Op      string `json:"op"`      // user-facing label, derived from args (e.g. "commit", "checkout")
+	Dir     string `json:"dir"`     // repo path (empty for non-repo commands like --version)
+	Command string `json:"command"` // argv[1..] joined, e.g. "commit -F -"
+	Stdout  string `json:"stdout"`  // git's stdout
+	Stderr  string `json:"stderr"`  // git's stderr
+	OK      bool   `json:"ok"`      // true iff err is nil
+	Error   string `json:"error"`   // populated when OK is false; always present (no omitempty: a missing field arrives as undefined in JS and crashes the output panel)
 }
 
 // opFromArgs labels an event using the first arg, which is the git
@@ -241,10 +250,12 @@ func (s *RepoService) startEmitDispatcher() {
 func (s *RepoService) emitNow(job emitJob) {
 	defer func() {
 		if r := recover(); r != nil {
-			wailsRuntime.LogWarningf(s.ctx, "async emit %q panicked: %v", job.name, r)
+			slog.Warn(fmt.Sprintf("async emit %q panicked: %v", job.name, r))
 		}
 	}()
-	wailsRuntime.EventsEmit(s.ctx, job.name, job.payload)
+	if s.emitFn != nil {
+		s.emitFn(job.name, job.payload)
+	}
 }
 
 func (s *RepoService) handleCommandOutput(dir string, args []string, stdout, stderr []byte, err error) {
@@ -454,18 +465,36 @@ func isSSHAuthError(stderr []byte) bool {
 	return strings.Contains(strings.ToLower(string(stderr)), "(publickey)")
 }
 
-// Startup stores the Wails runtime context, called from main's OnStartup hook.
+// Startup stores the app context and starts the event dispatcher. Called
+// from App.ServiceStartup during application startup; the context stays
+// valid until shutdown.
 func (s *RepoService) Startup(ctx context.Context) {
 	s.ctx = ctx
-	s.windowIsMinimised = func() bool { return wailsRuntime.WindowIsMinimised(ctx) }
 	s.startEmitDispatcher()
+}
+
+// SetEventEmitter wires the frontend event sink (main.go injects the Wails
+// Events.Emit bridge; tests leave it nil and events are dropped).
+func (s *RepoService) SetEventEmitter(fn func(name string, payload interface{})) {
+	s.emitFn = fn
+}
+
+// SetDirectoryPicker wires the native directory chooser (main.go injects
+// the Wails dialog bridge; tests leave it nil).
+func (s *RepoService) SetDirectoryPicker(fn func(title string) (string, error)) {
+	s.pickDir = fn
+}
+
+// SetWindowMinimisedCheck wires the minimised-state probe used by the
+// status poller (main.go injects the real window's IsMinimised; the
+// constructor default reports false).
+func (s *RepoService) SetWindowMinimisedCheck(fn func() bool) {
+	s.windowIsMinimised = fn
 }
 
 func (s *RepoService) saveState() error {
 	if err := s.state.Save(); err != nil {
-		if s.ctx != nil {
-			wailsRuntime.LogWarning(s.ctx, fmt.Sprintf("failed to persist app state: %v", err))
-		}
+		slog.Warn(fmt.Sprintf("failed to persist app state: %v", err))
 		return err
 	}
 	return nil
@@ -672,9 +701,7 @@ type AddRepoOutcome struct {
 // on cancel. When the directory is not a git repo yet, the outcome carries
 // NotGit=true + Dir so the UI can offer to initialize it.
 func (s *RepoService) AddRepositoryDialog(groupID string) (*AddRepoOutcome, error) {
-	dir, err := wailsRuntime.OpenDirectoryDialog(s.ctx, wailsRuntime.OpenDialogOptions{
-		Title: "选择 Git 仓库目录",
-	})
+	dir, err := s.pickDir("选择 Git 仓库目录")
 	if err != nil {
 		return nil, err
 	}
@@ -701,9 +728,10 @@ func (s *RepoService) InitRepository(dir, groupID string) (*RepoSummary, error) 
 // absolute path ("" when the user cancels). Used by the clone dialog to
 // pick a destination parent folder.
 func (s *RepoService) PickDirectory(title string) (string, error) {
-	return wailsRuntime.OpenDirectoryDialog(s.ctx, wailsRuntime.OpenDialogOptions{
-		Title: title,
-	})
+	if s.pickDir == nil {
+		return "", errors.New("directory picker not available")
+	}
+	return s.pickDir(title)
 }
 
 // OpenInExplorer reveals the given directory in the system file manager
@@ -843,8 +871,8 @@ func (s *RepoService) ListSSHKeys() ([]SSHKeyInfo, error) {
 		}
 		fields := strings.Fields(string(data))
 		info := SSHKeyInfo{
-			Name:   strings.TrimSuffix(filepath.Base(pub), ".pub"),
-			Path:   pub,
+			Name:       strings.TrimSuffix(filepath.Base(pub), ".pub"),
+			Path:       pub,
 			HasPrivate: fileExists(strings.TrimSuffix(pub, ".pub")),
 		}
 		if len(fields) > 0 {

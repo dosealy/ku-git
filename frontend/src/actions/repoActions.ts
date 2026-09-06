@@ -1,5 +1,5 @@
-import {AddRepoToList, AddRepositoryDialog, InitRepository} from '../../wailsjs/go/service/RepoService';
-import type {service} from '../../wailsjs/go/models';
+import {AddRepoToList, AddRepositoryDialog, InitRepository} from '../../bindings/kugit/internal/service/reposervice';
+import type * as service from '../../bindings/kugit/internal/service/models';
 import {useActivityLogStore} from '../state/activityLogStore';
 import {ask} from '../state/askStore';
 

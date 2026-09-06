@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useState} from 'react';
-import type {gitcli, service} from '../../../wailsjs/go/models';
+import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
+import type * as service from '../../../bindings/kugit/internal/service/models';
 import {
     Checkout,
     CheckoutRemote,
@@ -24,7 +25,7 @@ import {
     StashDrop,
     StashPop,
     UnsetUpstreamRemote,
-} from '../../../wailsjs/go/service/RepoService';
+} from '../../../bindings/kugit/internal/service/reposervice';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useActivityLogStore} from '../../state/activityLogStore';
 import {toast} from '../../state/toastStore';
@@ -175,7 +176,7 @@ export function BranchTreePanel() {
         setCheckingOut(branch);
         try {
             const summary = await Checkout(repoPath, branch);
-            updateSummary(summary);
+            if (summary) updateSummary(summary);
             log(`已切换到分支 ${branch}`);
             refresh();
         } catch (err) {
@@ -281,7 +282,7 @@ export function BranchTreePanel() {
         const ref = `${remote}/${branch}`;
         try {
             const summary = await CheckoutRemote(repoPath, ref);
-            updateSummary(summary);
+            if (summary) updateSummary(summary);
             log(`已检出远程分支 ${ref}`);
             refresh();
         } catch (err) {

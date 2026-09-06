@@ -1,8 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
 import {Model} from 'flexlayout-react';
 import {useTranslation} from 'react-i18next';
-import {Quit} from '../../../wailsjs/runtime/runtime';
-import {OpenInExplorer} from '../../../wailsjs/go/service/RepoService';
+import {Application} from '@wailsio/runtime';
+import {OpenInExplorer} from '../../../bindings/kugit/internal/service/reposervice';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useThemeStore} from '../../state/themeStore';
 import {useProgressStore} from '../../state/progressStore';
@@ -142,7 +142,7 @@ export function MenuBar({gitVersion}: {gitVersion: string}) {
                     onClick: openInExplorer,
                 },
                 {separator: true},
-                {label: t('menu.file.quit'), onClick: () => Quit()},
+                {label: t('menu.file.quit'), onClick: () => Application.Quit()},
             ],
         },
         {

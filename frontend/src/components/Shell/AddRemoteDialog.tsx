@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {AddRemote} from '../../../wailsjs/go/service/RepoService';
+import {AddRemote} from '../../../bindings/kugit/internal/service/reposervice';
 import {useActivityLogStore} from '../../state/activityLogStore';
 import {formatError} from '../../i18n/formatError';
 

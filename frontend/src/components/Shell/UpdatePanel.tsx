@@ -1,12 +1,12 @@
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {EventsOff, EventsOn} from '../../../wailsjs/runtime/runtime';
+import {Events} from '@wailsio/runtime';
 import {
     ApplyUpdate,
     CheckUpdate,
     DownloadUpdate,
-} from '../../../wailsjs/go/service/RepoService';
-import {updater} from '../../../wailsjs/go/models';
+} from '../../../bindings/kugit/internal/service/reposervice';
+import type * as updater from '../../../bindings/kugit/internal/updater/models';
 
 type Phase =
     | {kind: 'idle'}
@@ -31,20 +31,20 @@ export function UpdatePanel() {
     const [phase, setPhase] = useState<Phase>({kind: 'idle'});
 
     useEffect(() => {
-        EventsOn('update:progress', (p: {written: number; total: number}) => {
+        return Events.On('update:progress', (ev) => {
+            const p = ev.data as {written: number; total: number};
             setPhase((prev) => {
                 if (prev.kind !== 'downloading') return prev;
                 return {...prev, written: p.written, total: p.total};
             });
         });
-        return () => EventsOff('update:progress');
     }, []);
 
     const check = async () => {
         setPhase({kind: 'checking'});
         try {
             const res = await CheckUpdate();
-            if (res.hasUpdate && res.info) {
+            if (res && res.hasUpdate && res.info) {
                 setPhase({kind: 'available', info: res.info});
             } else {
                 setPhase({kind: 'up-to-date'});

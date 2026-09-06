@@ -6,7 +6,7 @@ import {
     Merge as MergeService,
     Pull,
     Push,
-} from '../../../wailsjs/go/service/RepoService';
+} from '../../../bindings/kugit/internal/service/reposervice';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useAsk} from '../../state/askStore';
 import {addRepoWithInit} from '../../actions/repoActions';

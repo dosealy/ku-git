@@ -1,7 +1,9 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useVirtualizer} from '@tanstack/react-virtual';
 import {Actions} from 'flexlayout-react';
-import type {gitcli, gitmodel, graph} from '../../../wailsjs/go/models';
+import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
+import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
+import type * as graph from '../../../bindings/kugit/internal/graph/models';
 import {
     Checkout,
     CherryPick,
@@ -14,7 +16,7 @@ import {
     PushTag,
     ResetToCommit,
     RevertCommit,
-} from '../../../wailsjs/go/service/RepoService';
+} from '../../../bindings/kugit/internal/service/reposervice';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useActivityLogStore} from '../../state/activityLogStore';
 import {useCommitGraphStore} from '../../state/commitGraphStore';
@@ -185,7 +187,7 @@ export function CommitGraphView() {
         if (!repoPath) return;
         try {
             const summary = await Checkout(repoPath, sha);
-            updateSummary(summary);
+            if (summary) updateSummary(summary);
             log(`已检出 ${sha.slice(0, 7)}`);
             bumpRefresh();
         } catch (err) {
@@ -249,7 +251,7 @@ export function CommitGraphView() {
         if (!repoPath) return;
         try {
             const summary = await ResetToCommit(repoPath, sha, mode);
-            updateSummary(summary);
+            if (summary) updateSummary(summary);
             log(`已${resetModeLabel(mode)}重置当前分支到 ${sha.slice(0, 7)}`);
             setResetForm(null);
             bumpRefresh();
@@ -804,7 +806,7 @@ export function CommitGraphView() {
                         try {
                             await CreateBranch(repoPath, branchName, sha);
                             const summary = await Checkout(repoPath, branchName);
-                            updateSummary(summary);
+                            if (summary) updateSummary(summary);
                             log(`已创建分支 ${branchName} 并从 ${sha.slice(0, 7)} 检出`);
                             bumpRefresh();
                         } catch (err) {

@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {CurrentVersion} from '../../../wailsjs/go/service/RepoService';
+import {CurrentVersion} from '../../../bindings/kugit/internal/service/reposervice';
 import {useLicenseStore} from '../../state/licenseStore';
 import {UpdatePanel} from './UpdatePanel';
 

@@ -6,8 +6,9 @@ import {
     ListSSHKeys,
     ReadSSHPublicKey,
     SaveCredential,
-} from '../../../wailsjs/go/service/RepoService';
-import type {gitcli, service} from '../../../wailsjs/go/models';
+} from '../../../bindings/kugit/internal/service/reposervice';
+import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
+import type * as service from '../../../bindings/kugit/internal/service/models';
 import {useActivityLogStore} from '../../state/activityLogStore';
 import {toast} from '../../state/toastStore';
 

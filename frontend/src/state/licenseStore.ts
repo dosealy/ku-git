@@ -1,5 +1,5 @@
 import {create} from 'zustand';
-import {GetFeatureFlags} from '../../wailsjs/go/service/RepoService';
+import {GetFeatureFlags} from '../../bindings/kugit/internal/service/reposervice';
 
 /**
  * 功能名称常量 —— 与后端 internal/license/license.go 中的 Feature 常量一一对应。

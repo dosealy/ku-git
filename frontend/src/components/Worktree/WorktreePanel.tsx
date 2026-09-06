@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
-import type {gitcli} from '../../../wailsjs/go/models';
-import {ListWorktrees, RemoveWorktree} from '../../../wailsjs/go/service/RepoService';
+import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
+import {ListWorktrees, RemoveWorktree} from '../../../bindings/kugit/internal/service/reposervice';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useActivityLogStore} from '../../state/activityLogStore';
 import {WorktreeDialog} from './WorktreeDialog';

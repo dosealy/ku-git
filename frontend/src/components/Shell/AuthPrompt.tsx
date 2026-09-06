@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
-import {EventsOn} from '../../../wailsjs/runtime/runtime';
-import {CancelAuthPrompt, SubmitAuthCredential} from '../../../wailsjs/go/service/RepoService';
+import {Events} from '@wailsio/runtime';
+import {CancelAuthPrompt, SubmitAuthCredential} from '../../../bindings/kugit/internal/service/reposervice';
 import {toast} from '../../state/toastStore';
 
 // auth:failed 事件载荷（后端 authFailedEvent；事件不走 wails 绑定生成，
@@ -41,7 +41,8 @@ export function AuthPrompt() {
     const seenSSHRef = useRef<Set<string>>(new Set());
 
     useEffect(() => {
-        return EventsOn('auth:failed', (evt: AuthFailedEvent) => {
+        return Events.On('auth:failed', (ev) => {
+            const evt = ev.data as AuthFailedEvent;
             if (evt.ssh) {
                 if (evt.host && seenSSHRef.current.has(evt.host)) return;
                 if (evt.host) seenSSHRef.current.add(evt.host);

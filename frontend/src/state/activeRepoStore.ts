@@ -1,5 +1,6 @@
 import {create} from 'zustand';
-import type {gitmodel, service} from '../../wailsjs/go/models';
+import type * as gitmodel from '../../bindings/kugit/internal/gitmodel/models';
+import type * as service from '../../bindings/kugit/internal/service/models';
 import {useBranchTreeStore} from './branchTreeStore';
 
 export interface CommitFileSelection {

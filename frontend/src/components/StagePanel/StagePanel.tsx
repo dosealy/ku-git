@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
-import type {gitmodel} from '../../../wailsjs/go/models';
+import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
 import {
     AddToGitignore,
     AmendLastCommit,
@@ -15,7 +15,7 @@ import {
     Status,
     Unstage,
     UndoLastOperation,
-} from '../../../wailsjs/go/service/RepoService';
+} from '../../../bindings/kugit/internal/service/reposervice';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useActivityLogStore} from '../../state/activityLogStore';
 import {useStageActionStore} from '../../state/stageActionStore';

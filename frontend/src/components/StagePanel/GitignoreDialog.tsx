@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {ReadGitignore, WriteGitignore} from '../../../wailsjs/go/service/RepoService';
+import {ReadGitignore, WriteGitignore} from '../../../bindings/kugit/internal/service/reposervice';
 
 // .gitignore 编辑弹窗：纯文本编辑 + 保存。读取当前内容作为初始值，
 // 保存时整文件覆盖。

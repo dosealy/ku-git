@@ -1,5 +1,3 @@
-import {WindowSetDarkTheme, WindowSetLightTheme} from '../wailsjs/runtime/runtime';
-
 export type Theme = 'light' | 'dark';
 
 const STORAGE_KEY = 'kugit-theme';
@@ -17,25 +15,12 @@ export function resolveInitialTheme(): Theme {
     return getStoredTheme() ?? (systemPrefersDark() ? 'dark' : 'light');
 }
 
-// 原生标题栏跟随应用主题（Windows 的 DWM 深色标题栏）。Wails 运行时
-// 注入完成前调用会抛错；应用挂载时 init 可能早于 bridge 就绪，失败后
-// 延时重试一次即可覆盖两种时序。
-function syncNativeTitleBar(theme: Theme) {
-    const apply = (): boolean => {
-        try {
-            if (theme === 'dark') WindowSetDarkTheme();
-            else WindowSetLightTheme();
-            return true;
-        } catch {
-            return false;
-        }
-    };
-    if (!apply()) setTimeout(apply, 800);
-}
-
+// color-scheme 让 Chromium 用对应模式渲染滚动条、表单控件等原生外观。
+// v3 移除了 WindowSetDarkTheme/WindowSetLightTheme 运行时 API，
+// 纯 Web 侧设置即可覆盖界面内的原生控件外观。
 export function applyTheme(theme: Theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    syncNativeTitleBar(theme);
+    document.documentElement.style.colorScheme = theme;
 }
 
 export function setTheme(theme: Theme) {

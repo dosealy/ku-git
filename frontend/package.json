@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.9",
+    "@wailsio/runtime": "3.0.0-beta.16",
     "flexlayout-react": "^0.10.5",
     "i18next": "^24.2.0",
     "i18next-browser-languagedetector": "^8.0.0",

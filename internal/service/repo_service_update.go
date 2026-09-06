@@ -6,8 +6,6 @@ import (
 	"runtime"
 	"sync"
 
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"kugit/internal/updater"
 )
 
@@ -39,9 +37,9 @@ func (s *RepoService) InitUpdater(cfg UpdaterConfig) {
 // UpdateCheckResult mirrors internal/updater.CheckResult but with json
 // tags so the frontend can consume it as plain JSON.
 type UpdateCheckResult struct {
-	HasUpdate bool              `json:"hasUpdate"`
-	Current   string            `json:"current"`
-	Latest    string            `json:"latest"`
+	HasUpdate bool                `json:"hasUpdate"`
+	Current   string              `json:"current"`
+	Latest    string              `json:"latest"`
 	Info      *updater.UpdateInfo `json:"info,omitempty"`
 }
 
@@ -141,20 +139,10 @@ type PlatformInfo struct {
 	Arch string `json:"arch"`
 }
 
-// GetPlatformInfo returns the current OS/arch. It prefers the Wails
-// runtime's view (correct even under Rosetta-style translation) and falls
-// back to the Go build constants.
+// GetPlatformInfo returns the current OS/arch from the Go build constants
+// (native builds always report the real host platform).
 func (s *RepoService) GetPlatformInfo() PlatformInfo {
-	info := PlatformInfo{OS: runtime.GOOS, Arch: runtime.GOARCH}
-	if s.ctx != nil {
-		if env := wailsRuntime.Environment(s.ctx); env.Platform != "" {
-			info.OS = env.Platform
-			if env.Arch != "" {
-				info.Arch = env.Arch
-			}
-		}
-	}
-	return info
+	return PlatformInfo{OS: runtime.GOOS, Arch: runtime.GOARCH}
 }
 
 // CancelUpdateDownload is a placeholder for future cancellation support.

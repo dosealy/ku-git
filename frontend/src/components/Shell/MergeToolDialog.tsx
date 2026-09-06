@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
-import {GetMergeToolConfig, SetMergeToolConfig} from '../../../wailsjs/go/service/RepoService';
-import type {gitcli} from '../../../wailsjs/go/models';
+import {GetMergeToolConfig, SetMergeToolConfig} from '../../../bindings/kugit/internal/service/reposervice';
+import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
 import {useActivityLogStore} from '../../state/activityLogStore';
 import {toast} from '../../state/toastStore';
 

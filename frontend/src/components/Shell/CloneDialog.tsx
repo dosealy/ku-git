@@ -1,5 +1,5 @@
 import {useRef, useState} from 'react';
-import {CloneRepository, ListCloneBranches, PickDirectory} from '../../../wailsjs/go/service/RepoService';
+import {CloneRepository, ListCloneBranches, PickDirectory} from '../../../bindings/kugit/internal/service/reposervice';
 import {useProgressStore} from '../../state/progressStore';
 import {useActivityLogStore} from '../../state/activityLogStore';
 
