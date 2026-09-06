@@ -305,10 +305,10 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 type statsResponse struct {
 	Online          int   `json:"online"`
-	DAU             int   `json:"dau"`              // 过去 24h 独立 instance
-	WAU             int   `json:"wau"`              // 过去 7d
-	TotalInstances  int   `json:"totalInstances"`   // 累计去重
-	TotalLaunches   int   `json:"totalLaunches"`    // 累计启动次数（每个心跳记一次）
+	DAU             int   `json:"dau"`            // 过去 24h 独立 instance
+	WAU             int   `json:"wau"`            // 过去 7d
+	TotalInstances  int   `json:"totalInstances"` // 累计去重
+	TotalLaunches   int   `json:"totalLaunches"`  // 累计启动次数（每个心跳记一次）
 	LastHeartbeatTs int64 `json:"lastHeartbeatTs"`
 }
 
@@ -456,8 +456,8 @@ func (s *server) handleUpdateDownload(w http.ResponseWriter, r *http.Request) {
 }
 
 type changelogEntry struct {
-	Version   string `json:"version"`
-	Notes     string `json:"notes"`
+	Version    string `json:"version"`
+	Notes      string `json:"notes"`
 	ReleasedAt string `json:"releasedAt"`
 }
 
@@ -475,8 +475,8 @@ func (s *server) handleChangelog(w http.ResponseWriter, r *http.Request) {
 	out := make([]changelogEntry, 0, len(rels))
 	for _, r := range rels {
 		out = append(out, changelogEntry{
-			Version: r.Version,
-			Notes: r.ReleaseNotes,
+			Version:    r.Version,
+			Notes:      r.ReleaseNotes,
 			ReleasedAt: r.ReleasedAt,
 		})
 	}
@@ -488,19 +488,19 @@ func (s *server) handleChangelog(w http.ResponseWriter, r *http.Request) {
 // -----------------------------------------------------------------------------
 
 type release struct {
-	Version      string   `json:"version"`
+	Version string `json:"version"`
 	// Assets contains one entry per (os, arch) the release ships for.
 	// The client picks the one matching its current GOOS/GOARCH and
 	// uses that entry's URL/sha256/size. Keeping the matrix explicit
 	// (instead of guessing the filename) means we can later add
 	// portable .zip + .dmg without a wire-format break.
-	Assets      []releaseAsset `json:"assets"`
-	ReleaseNotes string `json:"releaseNotes"`
-	Mandatory    bool   `json:"mandatory"`
+	Assets       []releaseAsset `json:"assets"`
+	ReleaseNotes string         `json:"releaseNotes"`
+	Mandatory    bool           `json:"mandatory"`
 	// LocalPath is filled in by load() when an artifact is present in
 	// the uploads dir. If empty for a particular asset, that asset's
 	// download endpoint 404s.
-	LocalPath string `json:"-"`
+	LocalPath  string `json:"-"`
 	ReleasedAt string `json:"releasedAt"`
 }
 
@@ -558,9 +558,9 @@ func (r release) toInfo(store *releaseStore, osName, arch string) releaseInfoDTO
 }
 
 type releaseStore struct {
-	mu        sync.RWMutex
-	path      string
-	releases  []release
+	mu         sync.RWMutex
+	path       string
+	releases   []release
 	uploadsDir string
 }
 
@@ -641,14 +641,14 @@ func (a releaseAsset) ArchExt(goos string) string {
 // canonical filename convention.
 //
 // The matching strategy has two layers:
-//   * pickAssetStrict  — used by the public download button. Returns
-//                        nil on no (os, arch) match so the user gets
-//                        a 404 instead of a mismatched installer.
-//   * pickAssetWithOSFallback — used by the self-update API. If no
-//                        (os, arch) match is found, falls back to
-//                        the first asset sharing the same OS so an
-//                        arm64 client still gets an amd64 build
-//                        rather than no update at all.
+//   - pickAssetStrict  — used by the public download button. Returns
+//     nil on no (os, arch) match so the user gets
+//     a 404 instead of a mismatched installer.
+//   - pickAssetWithOSFallback — used by the self-update API. If no
+//     (os, arch) match is found, falls back to
+//     the first asset sharing the same OS so an
+//     arm64 client still gets an amd64 build
+//     rather than no update at all.
 func (s *releaseStore) pickAsset(r release, osName, arch string) *releaseAsset {
 	return s.pickAssetWithOSFallback(r, osName, arch)
 }
@@ -807,29 +807,41 @@ type translations map[string]string
 
 var i18n = map[string]translations{
 	"zh-CN": {
-		"meta.title":         "KuGit · 轻量级 Git 桌面客户端",
-		"meta.description":   "KuGit —— 更快、更轻、更顺手的 Git 客户端。下载最新版本、查看更新日志。",
-		"nav.download":       "下载",
-		"nav.changelog":      "更新日志",
-		"nav.github":         "GitHub",
-		"nav.lang.zh":        "中",
-		"nav.lang.en":        "En",
-		"hero.title":         "更快、更轻、更顺手的 Git 客户端",
-		"hero.version":       "最新版本",
-		"hero.released":      "发布于",
-		"hero.cta.download":  "下载 KuGit v",
-		"hero.cta.source":    "查看源码",
-		"hero.empty.title":   "暂无发行版",
-		"hero.empty.body":    "服务端还没有发布任何版本。请稍后再来。",
-		"section.download":   "平台下载",
-		"section.changelog":  "更新日志",
-		"tile.unavailable":   "暂未提供",
-		"tile.coming":        "敬请期待",
-		"tile.download":      "下载 .",
-		"changelog.mandatory": "必装",
-		"footer.suffix":      "本页面随每次 /updates/latest 请求实时渲染",
-		"footer.health":      "服务状态",
-		"footer.stats":       "统计",
+		"meta.title":           "KuGit · 轻量级 Git 桌面客户端",
+		"meta.description":     "KuGit —— 更快、更轻、更顺手的 Git 客户端。下载最新版本、查看更新日志。",
+		"nav.download":         "下载",
+		"nav.changelog":        "更新日志",
+		"nav.github":           "GitHub",
+		"nav.lang.zh":          "中",
+		"nav.lang.en":          "En",
+		"hero.title":           "更快、更轻、更顺手的 Git 客户端",
+		"hero.version":         "最新版本",
+		"hero.released":        "发布于",
+		"hero.cta.download":    "下载 KuGit v",
+		"hero.cta.source":      "查看源码",
+		"hero.empty.title":     "暂无发行版",
+		"hero.empty.body":      "服务端还没有发布任何版本。请稍后再来。",
+		"section.download":     "平台下载",
+		"section.changelog":    "更新日志",
+		"tile.unavailable":     "暂未提供",
+		"tile.coming":          "敬请期待",
+		"tile.download":        "下载 .",
+		"changelog.mandatory":  "必装",
+		"footer.suffix":        "本页面随每次 /updates/latest 请求实时渲染",
+		"footer.health":        "服务状态",
+		"footer.stats":         "统计",
+		"hero.subtitle":        "界面清爽、操作直观的 Git 桌面客户端，让版本控制回归简单。",
+		"hero.cta.changelog":   "查看更新日志",
+		"hero.meta.autoupdate": "内置自动更新",
+		"hero.meta.signed":     "Ed25519 签名校验",
+		"section.features":     "为什么选择 KuGit",
+		"feat.fast.title":      "更快",
+		"feat.fast.body":       "Canvas 渲染的提交图谱与差异视图，大仓库也能流畅浏览。",
+		"feat.light.title":     "更轻",
+		"feat.light.body":      "轻量安装包，无运行时依赖，启动迅速、内存占用低。",
+		"feat.friendly.title":  "更顺手",
+		"feat.friendly.body":   "暂存、分支、变基、冲突解决，常用操作一步直达。",
+		"tile.recommended":     "推荐",
 		// Platform labels keyed by (os,arch)
 		"plat.windows-amd64": "Windows 10/11",
 		"plat.windows-arm64": "Windows on ARM",
@@ -838,34 +850,46 @@ var i18n = map[string]translations{
 		"plat.linux-amd64":   "Linux x86_64",
 	},
 	"en-US": {
-		"meta.title":         "KuGit · a lightweight Git desktop client",
-		"meta.description":   "KuGit — a faster, lighter, friendlier Git client. Download the latest release or browse the changelog.",
-		"nav.download":       "Download",
-		"nav.changelog":      "Changelog",
-		"nav.github":         "GitHub",
-		"nav.lang.zh":        "中",
-		"nav.lang.en":        "En",
-		"hero.title":         "A faster, lighter, friendlier Git client",
-		"hero.version":       "Latest version",
-		"hero.released":      "Released",
-		"hero.cta.download":  "Download KuGit v",
-		"hero.cta.source":    "View source",
-		"hero.empty.title":   "No releases yet",
-		"hero.empty.body":    "The server hasn't published any releases. Check back soon.",
-		"section.download":   "Download for your platform",
-		"section.changelog":  "Changelog",
-		"tile.unavailable":   "Not built",
-		"tile.coming":        "Coming soon",
-		"tile.download":      "Download .",
-		"changelog.mandatory": "Required",
-		"footer.suffix":      "Re-rendered on every request — no cache.",
-		"footer.health":      "Service status",
-		"footer.stats":       "Stats",
-		"plat.windows-amd64": "Windows 10/11",
-		"plat.windows-arm64": "Windows on ARM",
-		"plat.macos-amd64":   "macOS (Intel)",
-		"plat.macos-arm64":   "macOS (Apple Silicon)",
-		"plat.linux-amd64":   "Linux x86_64",
+		"meta.title":           "KuGit · a lightweight Git desktop client",
+		"meta.description":     "KuGit — a faster, lighter, friendlier Git client. Download the latest release or browse the changelog.",
+		"nav.download":         "Download",
+		"nav.changelog":        "Changelog",
+		"nav.github":           "GitHub",
+		"nav.lang.zh":          "中",
+		"nav.lang.en":          "En",
+		"hero.title":           "A faster, lighter, friendlier Git client",
+		"hero.version":         "Latest version",
+		"hero.released":        "Released",
+		"hero.cta.download":    "Download KuGit v",
+		"hero.cta.source":      "View source",
+		"hero.empty.title":     "No releases yet",
+		"hero.empty.body":      "The server hasn't published any releases. Check back soon.",
+		"section.download":     "Download for your platform",
+		"section.changelog":    "Changelog",
+		"tile.unavailable":     "Not built",
+		"tile.coming":          "Coming soon",
+		"tile.download":        "Download .",
+		"changelog.mandatory":  "Required",
+		"footer.suffix":        "Re-rendered on every request — no cache.",
+		"footer.health":        "Service status",
+		"footer.stats":         "Stats",
+		"hero.subtitle":        "A clean, intuitive Git desktop client that makes version control simple again.",
+		"hero.cta.changelog":   "View changelog",
+		"hero.meta.autoupdate": "Built-in auto-update",
+		"hero.meta.signed":     "Ed25519 signature verified",
+		"section.features":     "Why KuGit",
+		"feat.fast.title":      "Faster",
+		"feat.fast.body":       "Canvas-rendered commit graph and diffs that stay smooth even on huge repositories.",
+		"feat.light.title":     "Lighter",
+		"feat.light.body":      "A small installer with no runtime dependencies — quick to start, low on memory.",
+		"feat.friendly.title":  "Friendlier",
+		"feat.friendly.body":   "Staging, branches, rebasing, conflict resolution — everyday actions, one click away.",
+		"tile.recommended":     "Recommended",
+		"plat.windows-amd64":   "Windows 10/11",
+		"plat.windows-arm64":   "Windows on ARM",
+		"plat.macos-amd64":     "macOS (Intel)",
+		"plat.macos-arm64":     "macOS (Apple Silicon)",
+		"plat.linux-amd64":     "Linux x86_64",
 	},
 }
 
@@ -950,11 +974,11 @@ func pickLangFromHeader(accept string) string {
 }
 
 // resolveLang figures out the language for this request. Precedence:
-//   1. URL path prefix /zh-CN/ or /en-US/  (explicit, shareable)
-//   2. ?lang= query string                  (used by the lang switcher)
-//   3. Cookie "lang"                        (remembers user's choice)
-//   4. Accept-Language header               (browser default)
-//   5. Hard fallback "zh-CN"
+//  1. URL path prefix /zh-CN/ or /en-US/  (explicit, shareable)
+//  2. ?lang= query string                  (used by the lang switcher)
+//  3. Cookie "lang"                        (remembers user's choice)
+//  4. Accept-Language header               (browser default)
+//  5. Hard fallback "zh-CN"
 //
 // isRoot is true when the URL was exactly "/" so the lang switcher
 // can render links that point to the bare path.
@@ -1016,7 +1040,7 @@ func setLangCookie(w http.ResponseWriter, code string) {
 // also call {{.Lang.platformLabel "windows" "amd64"}} for the
 // per-platform tile headings.
 var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
-	"t": func(l lang, key string) string { return l.t(key) },
+	"t":    func(l lang, key string) string { return l.t(key) },
 	"plat": func(l lang, osName, arch string) string { return l.platformLabel(osName, arch) },
 }).Parse(`<!doctype html>
 <html lang="{{.Lang.Code}}">
@@ -1026,53 +1050,119 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
 <title>{{t .Lang "meta.title"}}</title>
 <meta name="description" content="{{t .Lang "meta.description"}}">
 <style>
-  :root { color-scheme: light dark; --bg:#fff; --fg:#0d1117; --muted:#57606a; --accent:#0969da; --card:#f6f8fa; --border:#d0d7de; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --card:#161b22; --border:#30363d; } }
+  :root { color-scheme: light dark; --bg:#f6f7fb; --fg:#10131f; --muted:#5d6579; --brand:#5a5bf0; --brand-2:#9333ea; --brand-3:#0891b2; --grad:linear-gradient(96deg,#5a5bf0,#9333ea 55%,#0891b2); --card:rgba(255,255,255,.72); --border:rgba(16,19,31,.08); --chip:rgba(90,91,240,.10); --grid:rgba(16,19,31,.05); --shadow:0 20px 50px -24px rgba(30,35,90,.35); --ring:0 0 0 1px rgba(90,91,240,.4); --radius:16px; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#090b14; --fg:#e9ecf6; --muted:#99a1b6; --card:rgba(20,23,40,.6); --border:rgba(255,255,255,.09); --chip:rgba(130,130,255,.16); --grid:rgba(255,255,255,.05); --shadow:0 20px 60px -20px rgba(0,0,0,.7); --ring:0 0 0 1px rgba(140,140,255,.5); } }
   * { box-sizing: border-box; }
-  body { margin:0; font: 16px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background:var(--bg); color:var(--fg); }
-  .wrap { max-width: 880px; margin: 0 auto; padding: 48px 24px; }
-  header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:48px; }
-  .brand { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
-  .brand .dot { color: var(--accent); }
-  nav { display:flex; align-items:center; gap:20px; }
-  nav a { color: var(--muted); text-decoration:none; font-size: 14px; }
-  nav a:hover { color: var(--accent); }
-  .lang-switch { display:flex; gap:4px; padding: 4px; border:1px solid var(--border); border-radius: 6px; font-size: 12px; }
-  .lang-switch a { color: var(--muted); padding: 2px 8px; border-radius: 4px; }
-  .lang-switch a.active { background: var(--accent); color: #fff; }
-  .lang-switch a:hover:not(.active) { background: rgba(127,127,127,.08); }
-  .hero { background: var(--card); border:1px solid var(--border); border-radius: 12px; padding: 32px; margin-bottom: 32px; }
-  .hero h1 { margin:0 0 8px; font-size: 32px; line-height: 1.2; }
-  .ver { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
-  .ver code { background: rgba(127,127,127,.12); padding: 2px 8px; border-radius: 4px; font-size: 13px; }
-  .notes { background: rgba(127,127,127,.06); border-left: 3px solid var(--accent); padding: 12px 16px; border-radius: 4px; margin: 16px 0; white-space: pre-wrap; font-size: 14px; }
-  .cta { display:inline-block; background: var(--accent); color: #fff; padding: 12px 24px; border-radius: 6px; text-decoration:none; font-weight: 600; margin-top: 8px; }
-  .cta:hover { opacity: 0.9; }
-  .cta.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); margin-left: 8px; }
-  h2 { margin: 48px 0 16px; font-size: 22px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-  .tile { background: var(--card); border:1px solid var(--border); border-radius: 8px; padding: 16px; }
-  .tile h3 { margin: 0 0 4px; font-size: 15px; }
-  .tile .meta { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
-  .tile a { display:inline-block; font-size: 13px; color: var(--accent); text-decoration: none; }
-  .tile a:hover { text-decoration: underline; }
-  .tile.disabled { opacity: 0.5; }
-  .tile.disabled a { pointer-events: none; }
-  .changelog-item { background: var(--card); border:1px solid var(--border); border-radius: 8px; padding: 16px 20px; margin-bottom: 12px; }
-  .changelog-item h3 { margin: 0 0 4px; font-size: 16px; }
-  .changelog-item .date { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
-  .changelog-item pre { background: transparent; margin:0; white-space: pre-wrap; font-family: inherit; font-size: 14px; }
-  .badge { display: inline-block; background: rgba(9,105,218,.12); color: var(--accent); font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-left: 6px; vertical-align: middle; }
-  footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; text-align: center; }
-  footer a { color: var(--muted); }
-  .empty { text-align: center; padding: 64px 24px; color: var(--muted); }
+  html { scroll-behavior: smooth; }
+  body { margin:0; font: 16px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background:var(--bg); color:var(--fg); -webkit-font-smoothing:antialiased; }
+  ::selection { background: rgba(90,91,240,.25); }
+  .bg { position:fixed; inset:0; z-index:-1; overflow:hidden; }
+  .bg-grid { position:absolute; inset:0; background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px); background-size:44px 44px; -webkit-mask-image:radial-gradient(ellipse 90% 60% at 50% -10%,#000 35%,transparent 80%); mask-image:radial-gradient(ellipse 90% 60% at 50% -10%,#000 35%,transparent 80%); }
+  .orb { position:absolute; border-radius:50%; filter:blur(90px); }
+  .orb-1 { width:560px; height:560px; top:-220px; left:-140px; background:#6366f1; opacity:.38; }
+  .orb-2 { width:460px; height:460px; top:-180px; right:-120px; background:#a855f7; opacity:.3; }
+  .orb-3 { width:420px; height:420px; top:560px; left:55%; background:#22d3ee; opacity:.2; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+  .nav { position:sticky; top:0; z-index:10; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); background:rgba(255,255,255,.7); border-bottom:1px solid var(--border); }
+  @media (prefers-color-scheme: dark) { .nav { background:rgba(9,11,20,.7); } }
+  .nav-inner { display:flex; align-items:center; justify-content:space-between; gap:16px; height:60px; }
+  .brand { display:flex; align-items:center; gap:10px; font-size:19px; font-weight:800; letter-spacing:-.02em; text-decoration:none; color:var(--fg); }
+  .brand svg { width:26px; height:26px; color:var(--brand); }
+  .brand .dot { color: var(--brand); }
+  .nav-links { display:flex; align-items:center; gap:22px; }
+  .nav-links > a { color:var(--muted); text-decoration:none; font-size:14px; font-weight:500; transition:color .15s; }
+  .nav-links > a:hover { color:var(--fg); }
+  .lang-switch { display:flex; gap:2px; padding:3px; border:1px solid var(--border); border-radius:999px; font-size:12px; }
+  .lang-switch a { color:var(--muted); padding:3px 10px; border-radius:999px; text-decoration:none; }
+  .lang-switch a.active { background:var(--brand); color:#fff; }
+  .lang-switch a:hover:not(.active) { color:var(--fg); }
+  .grad-text { color: var(--fg); }
+  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    .grad-text { background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  }
+  .hero { text-align:center; padding:88px 0 64px; }
+  .hero-badge { display:inline-flex; align-items:center; gap:8px; padding:6px 14px; border:1px solid var(--border); border-radius:999px; background:var(--card); font-size:13px; color:var(--muted); }
+  .hero-badge strong { color:var(--fg); font-weight:700; }
+  .hero-badge .pulse { width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 0 rgba(34,197,94,.5); animation:pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow:0 0 0 7px rgba(34,197,94,0); } 100% { box-shadow:0 0 0 0 rgba(34,197,94,0); } }
+  .hero h1 { margin:22px 0 0; font-size:clamp(34px,6vw,58px); line-height:1.12; letter-spacing:-.03em; font-weight:800; }
+  .hero .subtitle { margin:16px auto 0; max-width:560px; color:var(--muted); font-size:clamp(16px,2.2vw,19px); }
+  .cta-row { display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; margin-top:32px; }
+  .cta { display:inline-flex; align-items:center; gap:8px; padding:13px 26px; border-radius:12px; text-decoration:none; font-weight:600; font-size:15px; transition:transform .15s, box-shadow .15s, color .15s, border-color .15s; }
+  .cta svg { width:17px; height:17px; }
+  .cta.primary { color:#fff; background:var(--grad); box-shadow:0 10px 26px -10px rgba(90,91,240,.7); }
+  .cta.primary:hover { transform:translateY(-1px); box-shadow:0 14px 30px -10px rgba(90,91,240,.8); }
+  .cta.ghost { color:var(--fg); border:1px solid var(--border); background:var(--card); }
+  .cta.ghost:hover { border-color:var(--brand); color:var(--brand); }
+  .hero-meta { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:26px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:var(--chip); color:var(--muted); font-size:12.5px; }
+  .chip svg { width:13px; height:13px; color:var(--brand); }
+  .hero.empty { padding:110px 0 90px; }
+  .empty-icon { width:56px; height:56px; margin:0 auto 18px; display:block; color:var(--muted); opacity:.7; }
+  section.block { padding:26px 0 8px; }
+  h2.sec { margin:0 0 22px; font-size:24px; letter-spacing:-.02em; position:relative; padding-bottom:12px; }
+  h2.sec::after { content:""; position:absolute; left:0; bottom:0; width:44px; height:3px; border-radius:2px; background:var(--grad); }
+  .features { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; }
+  .feat { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:24px; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); box-shadow:var(--shadow); }
+  .feat .icon { display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; border-radius:12px; background:var(--chip); color:var(--brand); margin-bottom:14px; }
+  .feat .icon svg { width:20px; height:20px; }
+  .feat h3 { margin:0 0 6px; font-size:16px; }
+  .feat p { margin:0; color:var(--muted); font-size:14px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:16px; }
+  .tile { position:relative; background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:20px; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); transition:transform .15s, border-color .15s, box-shadow .15s; }
+  .tile:hover { transform:translateY(-2px); border-color:rgba(90,91,240,.5); box-shadow:var(--shadow); }
+  .tile .icon { display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:11px; background:var(--chip); color:var(--brand); margin-bottom:12px; }
+  .tile .icon svg { width:19px; height:19px; }
+  .tile h3 { margin:0 0 2px; font-size:15.5px; }
+  .tile .meta { color:var(--muted); font-size:12px; margin-bottom:12px; }
+  .tile .dl { display:inline-flex; align-items:center; gap:6px; font-size:13.5px; font-weight:600; color:var(--brand); text-decoration:none; }
+  .tile .dl svg { width:14px; height:14px; }
+  .tile .dl:hover { text-decoration:underline; }
+  .tile.disabled { opacity:.55; }
+  .tile.disabled .dl { color:var(--muted); cursor:not-allowed; }
+  .badge { display:inline-block; background:var(--chip); color:var(--muted); font-size:11px; padding:2px 8px; border-radius:999px; margin-left:6px; vertical-align:middle; }
+  .badge.hot { background:rgba(239,68,68,.14); color:#ef4444; }
+  .tile.recommended { border-color:rgba(90,91,240,.55); box-shadow:var(--ring); }
+  .rec-badge { position:absolute; top:14px; right:14px; font-size:11px; font-weight:700; color:#fff; background:var(--grad); padding:3px 10px; border-radius:999px; }
+  .timeline { position:relative; margin:0; padding:4px 0 4px 30px; }
+  .timeline::before { content:""; position:absolute; left:8px; top:10px; bottom:14px; width:2px; border-radius:1px; background:linear-gradient(var(--brand),var(--brand-2),transparent); }
+  .tl-item { position:relative; background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:18px 22px; margin-bottom:16px; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  .tl-item::before { content:""; position:absolute; left:-27px; top:24px; width:10px; height:10px; border-radius:50%; background:var(--brand); box-shadow:0 0 0 4px var(--chip); }
+  .tl-item h3 { margin:0 0 2px; font-size:16px; }
+  .tl-item .date { color:var(--muted); font-size:12px; margin-bottom:8px; }
+  .tl-item pre { background:transparent; margin:0; white-space:pre-wrap; font-family:inherit; font-size:14px; color:var(--muted); }
+  footer { margin-top:80px; padding:32px 0 44px; border-top:1px solid var(--border); color:var(--muted); font-size:13px; text-align:center; }
+  footer .foot-brand { font-weight:700; color:var(--fg); }
+  footer a { color:var(--muted); }
+  footer a:hover { color:var(--brand); }
+  footer .foot-tag { margin-top:6px; }
+  @media (max-width:640px) {
+    .nav-inner { height:auto; padding:10px 0; flex-wrap:wrap; }
+    .nav-links { gap:14px; }
+    .hero { padding:64px 0 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior:auto; }
+    .hero-badge .pulse { animation:none; }
+    .cta, .tile { transition:none; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand">KuGit<span class="dot">.</span></div>
-    <nav>
+<div class="bg" aria-hidden="true">
+  <div class="bg-grid"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="/">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+      <span>KuGit<span class="dot">.</span></span>
+    </a>
+    <nav class="nav-links">
       <a href="#download">{{t .Lang "nav.download"}}</a>
       <a href="#changelog">{{t .Lang "nav.changelog"}}</a>
       <a href="https://gitee.com/irules/fast-git" rel="noopener">{{t .Lang "nav.github"}}</a>
@@ -1081,58 +1171,128 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
         <a href="{{.EnHref}}"{{if eq .Lang.Code "en-US"}} class="active"{{end}}>{{t .Lang "nav.lang.en"}}</a>
       </span>
     </nav>
-  </header>
+  </div>
+</header>
 
+<div class="wrap">
   {{if .Latest}}
   <section class="hero">
-    <h1>{{t .Lang "hero.title"}}</h1>
-    <div class="ver">{{t .Lang "hero.version"}} <code>v{{.Latest.Version}}</code> · {{t .Lang "hero.released"}} {{.Latest.ReleasedAtDisplay}}</div>
-    {{if .Latest.ReleaseNotes}}
-    <div class="notes">{{.Latest.ReleaseNotes}}</div>
-    {{end}}
-    <a class="cta" href="/download/latest">{{t .Lang "hero.cta.download"}}{{.Latest.Version}}</a>
-    {{if .Latest.HasSource}}
-    <a class="cta secondary" href="{{.Latest.SourceURL}}">{{t .Lang "hero.cta.source"}}</a>
-    {{end}}
+    <span class="hero-badge"><span class="pulse"></span>{{t .Lang "hero.version"}} <strong>v{{.Latest.Version}}</strong> · {{t .Lang "hero.released"}} {{.Latest.ReleasedAtDisplay}}</span>
+    <h1 class="grad-text">{{t .Lang "hero.title"}}</h1>
+    <p class="subtitle">{{t .Lang "hero.subtitle"}}</p>
+    <div class="cta-row">
+      <a id="cta-download" class="cta primary" href="/download/latest">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        {{t .Lang "hero.cta.download"}}{{.Latest.Version}}
+      </a>
+      {{if .Latest.HasSource}}
+      <a class="cta ghost" href="{{.Latest.SourceURL}}">{{t .Lang "hero.cta.source"}}</a>
+      {{end}}
+      <a class="cta ghost" href="#changelog">{{t .Lang "hero.cta.changelog"}}</a>
+    </div>
+    <div class="hero-meta">
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>{{t .Lang "hero.meta.autoupdate"}}</span>
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>{{t .Lang "hero.meta.signed"}}</span>
+    </div>
   </section>
   {{else}}
   <section class="hero empty">
+    <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
     <h1>{{t .Lang "hero.empty.title"}}</h1>
-    <p>{{t .Lang "hero.empty.body"}}</p>
+    <p class="subtitle">{{t .Lang "hero.empty.body"}}</p>
   </section>
   {{end}}
 
-  <h2 id="download">{{t .Lang "section.download"}}</h2>
-  <div class="grid">
-    {{range .Platforms}}
-    <div class="tile {{if not .Available}}disabled{{end}}">
-      <h3>{{.Label}}{{if eq .Available false}}<span class="badge">{{t $.Lang "tile.unavailable"}}</span>{{end}}</h3>
-      <div class="meta">{{.OS}} · {{.Arch}}{{if gt .Size 0}} · {{.SizeDisplay}}{{end}}</div>
-      {{if .Available}}
-      <a href="{{.DownloadURL}}">{{t $.Lang "tile.download"}}{{.Ext}}</a>
-      {{else}}
-      <a>{{t $.Lang "tile.coming"}}</a>
+  <section class="block">
+    <h2 class="sec">{{t .Lang "section.features"}}</h2>
+    <div class="features">
+      <div class="feat">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
+        <h3>{{t .Lang "feat.fast.title"}}</h3>
+        <p>{{t .Lang "feat.fast.body"}}</p>
+      </div>
+      <div class="feat">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg></span>
+        <h3>{{t .Lang "feat.light.title"}}</h3>
+        <p>{{t .Lang "feat.light.body"}}</p>
+      </div>
+      <div class="feat">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
+        <h3>{{t .Lang "feat.friendly.title"}}</h3>
+        <p>{{t .Lang "feat.friendly.body"}}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="download">
+    <h2 class="sec">{{t .Lang "section.download"}}</h2>
+    <div class="grid">
+      {{range .Platforms}}
+      <div class="tile{{if not .Available}} disabled{{end}}" data-os="{{.OS}}" data-arch="{{.Arch}}">
+        <span class="icon">
+          {{if eq .OS "windows"}}
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.55 10.6 4.5v6.9H3zM11.6 4.35 21 3v8.4h-9.4zM3 12.6h7.6v6.9L3 18.45zM11.6 12.6H21V21l-9.4-1.35z"/></svg>
+          {{else if eq .OS "macos"}}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          {{else}}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          {{end}}
+        </span>
+        <h3>{{.Label}}{{if not .Available}}<span class="badge">{{t $.Lang "tile.unavailable"}}</span>{{end}}</h3>
+        <div class="meta">{{.OS}} · {{.Arch}}{{if gt .Size 0}} · {{.SizeDisplay}}{{end}}</div>
+        {{if .Available}}
+        <a class="dl" href="{{.DownloadURL}}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          {{t $.Lang "tile.download"}}{{.Ext}}
+        </a>
+        {{else}}
+        <a class="dl">{{t $.Lang "tile.coming"}}</a>
+        {{end}}
+      </div>
       {{end}}
     </div>
-    {{end}}
-  </div>
+  </section>
 
   {{if .Changelog}}
-  <h2 id="changelog">{{t .Lang "section.changelog"}}</h2>
-  {{range .Changelog}}
-  <div class="changelog-item">
-    <h3>v{{.Version}}{{if .Mandatory}}<span class="badge">{{t $.Lang "changelog.mandatory"}}</span>{{end}}</h3>
-    <div class="date">{{.ReleasedAtDisplay}}</div>
-    <pre>{{.ReleaseNotes}}</pre>
-  </div>
-  {{end}}
+  <section class="block" id="changelog">
+    <h2 class="sec">{{t .Lang "section.changelog"}}</h2>
+    <div class="timeline">
+      {{range .Changelog}}
+      <div class="tl-item">
+        <h3>v{{.Version}}{{if .Mandatory}}<span class="badge hot">{{t $.Lang "changelog.mandatory"}}</span>{{end}}</h3>
+        <div class="date">{{.ReleasedAtDisplay}}</div>
+        <pre>{{.ReleaseNotes}}</pre>
+      </div>
+      {{end}}
+    </div>
+  </section>
   {{end}}
 
   <footer>
-    <div>KuGit · <a href="/health">{{t .Lang "footer.health"}}</a> · <a href="/stats">{{t .Lang "footer.stats"}}</a></div>
-    <div style="margin-top:8px">{{t .Lang "footer.suffix"}}</div>
+    <div><span class="foot-brand">KuGit</span> · <a href="/health">{{t .Lang "footer.health"}}</a> · <a href="/stats">{{t .Lang "footer.stats"}}</a></div>
+    <div class="foot-tag">{{t .Lang "hero.title"}}</div>
+    <div class="foot-tag">{{t .Lang "footer.suffix"}}</div>
   </footer>
 </div>
+
+<script>
+(function () {
+  var ua = navigator.userAgent;
+  var os = /Windows/i.test(ua) ? "windows" : (/Macintosh|Mac OS X/i.test(ua) ? "macos" : (/Linux/i.test(ua) ? "linux" : ""));
+  var arch = /arm64|aarch64/i.test(ua) ? "arm64" : "amd64";
+  if (!os) return;
+  var cta = document.getElementById("cta-download");
+  if (cta) cta.href = "/download/latest?os=" + os + "&arch=" + arch;
+  var tile = document.querySelector('.tile[data-os="' + os + '"][data-arch="' + arch + '"]');
+  if (tile && !tile.classList.contains("disabled")) {
+    tile.classList.add("recommended");
+    var b = document.createElement("span");
+    b.className = "rec-badge";
+    b.textContent = {{t .Lang "tile.recommended"}};
+    tile.appendChild(b);
+  }
+})();
+</script>
 </body>
 </html>
 `))
@@ -1143,33 +1303,33 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
 // URLs the language switcher should link to (depends on whether
 // the current request is on the root URL "/" or under a lang prefix).
 type landingData struct {
-	Lang       lang
-	ZhHref     string
-	EnHref     string
-	Latest     *landingRelease
-	Platforms  []landingPlatform
-	Changelog  []landingRelease
+	Lang      lang
+	ZhHref    string
+	EnHref    string
+	Latest    *landingRelease
+	Platforms []landingPlatform
+	Changelog []landingRelease
 }
 
 type landingRelease struct {
-	Version             string
-	ReleaseNotes        string
-	ReleasedAt          string
-	ReleasedAtDisplay   string
-	Mandatory           bool
-	HasSource           bool
-	SourceURL           string
+	Version           string
+	ReleaseNotes      string
+	ReleasedAt        string
+	ReleasedAtDisplay string
+	Mandatory         bool
+	HasSource         bool
+	SourceURL         string
 }
 
 type landingPlatform struct {
-	Label        string
-	OS           string
-	Arch         string
-	Ext          string
-	Available    bool
-	Size         int64
-	SizeDisplay  string
-	DownloadURL  string
+	Label       string
+	OS          string
+	Arch        string
+	Ext         string
+	Available   bool
+	Size        int64
+	SizeDisplay string
+	DownloadURL string
 }
 
 // supportedPlatforms enumerates the (os, arch) pairs the landing
@@ -1283,7 +1443,9 @@ func (s *server) handleLanding(w http.ResponseWriter, r *http.Request, l lang) {
 
 		// Changelog: show up to 5 most recent entries.
 		n := 5
-		if n > len(rels) { n = len(rels) }
+		if n > len(rels) {
+			n = len(rels)
+		}
 		for _, rel := range rels[:n] {
 			data.Changelog = append(data.Changelog, landingRelease{
 				Version:           rel.Version,
