@@ -6,6 +6,7 @@
 //	GET  /updates/download/{version}/KuGit-setup-{ver}.exe
 //	GET  /changelog?limit=
 //	POST /heartbeat                  (body: {instanceId, os, arch, version})
+//	OPTIONS /heartbeat               (CORS preflight from the webview → 204)
 //	GET  /stats                      (counters: online, dau, totalInstances, totalLaunches)
 //	GET  /health                     (200 OK, used by Docker healthcheck)
 //	GET  /                          human-facing landing page (lang negotiated)
@@ -14,9 +15,10 @@
 //	GET  /download/latest?os=&arch= 302 to /updates/download/{ver} (latest release)
 //
 // Storage: SQLite (modernc.org/sqlite, pure Go — no cgo). One file
-// (./data/kugit.db) holds two tables: instances (one row per
-// instance_id) and heartbeats (append-only, used for DAU + online
-// count). Releases live in ./releases.json and are read on each
+// (./data/kugit.db) holds three tables: instances (one row per
+// instance_id), heartbeats (append-only, used for DAU + online count)
+// and launches (one row per detected app start, for totalLaunches).
+// Releases live in ./releases.json and are read on each
 // /updates/latest request so that hot-reloading metadata doesn't need a
 // server restart.
 package main
@@ -59,6 +61,11 @@ func envOr(key, def string) string {
 // 7d) and would otherwise grow without limit, so a daily sweep drops them.
 const heartbeatRetention = 30 * 24 * time.Hour
 
+// launchGap is the quiet period after which a new heartbeat from the
+// same instance counts as a fresh app launch (clients heartbeat every
+// 60s, so a gap of minutes means the app was restarted in between).
+const launchGap = 5 * time.Minute
+
 func main() {
 	addr := flag.String("addr", envOr("ADDR", ":8080"), "listen address (env: ADDR)")
 	dataDir := flag.String("data", envOr("DATA", "./data"), "data directory, sqlite + uploads (env: DATA)")
@@ -79,7 +86,9 @@ func main() {
 		log.Printf("warning: releases load failed: %v (serving empty)", err)
 	}
 
-	srv := &server{db: db, releases: releases, hbLimiter: newRateLimiter(1.0/30.0, 10)}
+	// Bucket per client IP; sized so a few instances behind one NAT /
+	// office IP (1 heartbeat/min each) don't starve each other out.
+	srv := &server{db: db, releases: releases, hbLimiter: newRateLimiter(1.0/15.0, 20)}
 
 	// Daily sweep of the append-only heartbeats table so it can't grow
 	// unbounded from a client (or an abusive script) that never stops
@@ -100,7 +109,13 @@ func main() {
 	mux.HandleFunc("GET /health", srv.handleHealth)
 	mux.HandleFunc("GET /stats", srv.handleStats)
 	mux.HandleFunc("GET /changelog", srv.handleChangelog)
-	mux.HandleFunc("POST /heartbeat", srv.handleHeartbeat)
+	// The webview origin (http://wails.localhost etc.) differs from
+	// this host, so the browser sends an OPTIONS preflight before the
+	// heartbeat POST. Without a CORS answer that preflight 405s and
+	// the browser silently drops the heartbeat — stats stayed at 0.
+	heartbeat := withCORS(http.HandlerFunc(srv.handleHeartbeat))
+	mux.Handle("POST /heartbeat", heartbeat)
+	mux.Handle("OPTIONS /heartbeat", heartbeat)
 	mux.HandleFunc("GET /updates/latest", srv.handleUpdateLatest)
 	mux.HandleFunc("GET /updates/download/{ver}", srv.handleUpdateDownload)
 	mux.HandleFunc("GET /download/latest", srv.handleDownloadLatestRedirect)
@@ -264,8 +279,14 @@ func openDB(path string) (*sql.DB, error) {
 			instance_id TEXT NOT NULL,
 			ts         INTEGER NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS launches (
+			instance_id TEXT NOT NULL,
+			ts          INTEGER NOT NULL
+		);
 		CREATE INDEX IF NOT EXISTS idx_heartbeats_ts ON heartbeats(ts);
 		CREATE INDEX IF NOT EXISTS idx_heartbeats_inst ON heartbeats(instance_id, ts);
+		CREATE INDEX IF NOT EXISTS idx_launches_ts ON launches(ts);
+		CREATE INDEX IF NOT EXISTS idx_instances_last_seen ON instances(last_seen);
 	`)
 	if err != nil {
 		return nil, err
@@ -308,7 +329,7 @@ type statsResponse struct {
 	DAU             int   `json:"dau"`            // 过去 24h 独立 instance
 	WAU             int   `json:"wau"`            // 过去 7d
 	TotalInstances  int   `json:"totalInstances"` // 累计去重
-	TotalLaunches   int   `json:"totalLaunches"`  // 累计启动次数（每个心跳记一次）
+	TotalLaunches   int   `json:"totalLaunches"`  // 累计启动次数（心跳间隔 >5min 判定为新启动）
 	LastHeartbeatTs int64 `json:"lastHeartbeatTs"`
 }
 
@@ -335,7 +356,7 @@ func (s *server) handleStats(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM heartbeats`).Scan(&out.TotalLaunches); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM launches`).Scan(&out.TotalLaunches); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -344,6 +365,25 @@ func (s *server) handleStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// withCORS adds the minimal CORS surface the KuGit webview needs to
+// POST /heartbeat from JavaScript. The endpoint is public and
+// unauthenticated and no cookies are involved, so a wildcard origin is
+// safe here.
+func withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Access-Control-Allow-Origin", "*")
+		h.Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		h.Set("Access-Control-Allow-Headers", "Content-Type")
+		h.Add("Vary", "Origin")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 type heartbeatBody struct {
@@ -375,6 +415,23 @@ func (s *server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	b.Version = clampField(b.Version, 32)
 	now := time.Now().Unix()
 
+	// Launch detection: the client reuses one persistent instanceId
+	// across app starts, so a heartbeat arriving after launchGap of
+	// silence means a fresh launch. Launches go to their own
+	// cumulative table that the retention sweep never prunes, so
+	// totalLaunches neither counts every 60s ping nor shrinks over
+	// time.
+	var priorSeen int64
+	err := s.db.QueryRow(`SELECT last_seen FROM instances WHERE instance_id = ?`, b.InstanceID).Scan(&priorSeen)
+	isLaunch := err == sql.ErrNoRows
+	if err != nil && err != sql.ErrNoRows {
+		writeError(w, err)
+		return
+	}
+	if !isLaunch && now-priorSeen >= int64(launchGap/time.Second) {
+		isLaunch = true
+	}
+
 	// Single-statement upsert keeps heartbeat ingestion atomic and
 	// avoids race conditions between two close-spaced heartbeats from
 	// the same instance landing on separate worker goroutines.
@@ -393,6 +450,12 @@ func (s *server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.db.Exec(`INSERT INTO heartbeats(instance_id, ts) VALUES (?, ?)`, b.InstanceID, now); err != nil {
 		writeError(w, err)
 		return
+	}
+	if isLaunch {
+		if _, err := s.db.Exec(`INSERT INTO launches(instance_id, ts) VALUES (?, ?)`, b.InstanceID, now); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
