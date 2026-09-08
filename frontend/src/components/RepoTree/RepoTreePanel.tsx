@@ -3,6 +3,7 @@ import type * as appstate from '../../../bindings/kugit/internal/appstate/models
 import type * as service from '../../../bindings/kugit/internal/service/models';
 import {
     AddGroup,
+    AddSubmodule,
     DeleteGroup,
     ListGroups,
     ListRemoteTrackingBranches,
@@ -13,9 +14,12 @@ import {
     RemoveRepoFromList,
     RenameGroup,
     SetTrackingBranch,
+    UpdateSubmodules,
 } from '../../../bindings/kugit/internal/service/reposervice';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useActivityLogStore} from '../../state/activityLogStore';
+import {toast} from '../../state/toastStore';
+import {useProgressStore} from '../../state/progressStore';
 import {addRepoWithInit, registerRepoDir} from '../../actions/repoActions';
 import {useLayoutStore} from '../../state/layoutStore';
 import {showPanel} from '../Shell/panelActions';
@@ -29,7 +33,19 @@ interface TreeEntry {
     name: string;
     path: string;
     isSubmodule: boolean;
+    submoduleState: string;
 }
+
+// Tooltip text for a submodule row, keyed by the `git submodule status`
+// state prefix parsed on the backend ("" = undeclared nested repository).
+const submoduleTitle = (entry: TreeEntry): string => {
+    switch (entry.submoduleState) {
+        case 'uninit': return '子模块（未初始化 - 右键可初始化）';
+        case 'modified': return '子模块（检出提交与主仓库记录不一致）';
+        case 'conflict': return '子模块（存在合并冲突）';
+        default: return '子模块（点击作为仓库打开）';
+    }
+};
 
 interface TreeNode {
     loaded: boolean;
@@ -69,6 +85,13 @@ export function RepoTreePanel() {
     const [trackingLoading, setTrackingLoading] = useState(false);
     const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
     const [renameValue, setRenameValue] = useState('');
+
+    // 添加子模块弹框（repoMenuItems 的"添加子模块…"入口）。
+    const [addSub, setAddSub] = useState<{repoRoot: string} | null>(null);
+    const [addSubUrl, setAddSubUrl] = useState('');
+    const [addSubPath, setAddSubPath] = useState('');
+    const [addSubError, setAddSubError] = useState<string | null>(null);
+    const [addSubBusy, setAddSubBusy] = useState(false);
 
     const [newGroupPrompt, setNewGroupPrompt] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
@@ -155,6 +178,13 @@ export function RepoTreePanel() {
     };
 
     const openSubmodule = async (repoRoot: string, entry: TreeEntry) => {
+        // 未初始化的子模块目录还不存在（也没有 .git），放行会走
+        // registerRepoDir 的“git init”确认流程——在子模块路径里 init
+        // 出一个独立空仓库是错误语义，这里拦下并指到正确的入口。
+        if (entry.submoduleState === 'uninit') {
+            toast.info('该子模块尚未初始化，请右键它选择“初始化子模块”');
+            return;
+        }
         // Submodule rows are entry points to nested repositories: register
         // the working directory as its own repo (registerRepoDir resolves
         // and validates the git root) and open it, inheriting the parent's
@@ -168,6 +198,52 @@ export function RepoTreePanel() {
         if (summary) {
             setActiveRepo(summary.path, summary);
             refresh();
+        }
+    };
+
+    // 子模块初始化/添加会改变目录树内容（未初始化的子模块出现在磁盘上、
+    // 状态前缀变化），丢弃该仓库的整棵树缓存并重载当前展开的节点。
+    const invalidateTree = (repoRoot: string) => {
+        const prefix = `${repoRoot}|`;
+        const openKeys = Object.keys(treeOpen).filter((k) => k.startsWith(prefix) && treeOpen[k]);
+        treeRequestedRef.current = new Set([...treeRequestedRef.current].filter((k) => !k.startsWith(prefix)));
+        setTreeNodes((n) => Object.fromEntries(Object.entries(n).filter(([k]) => !k.startsWith(prefix))));
+        for (const k of openKeys) loadTreeNode(repoRoot, k.slice(prefix.length));
+    };
+
+    const updateSubmodules = async (repoRoot: string, subPaths: string[]) => {
+        // 与工具栏 push/pull 相同的全局并发守卫：同一时间只跑一个 git
+        // 网络操作，同时让状态栏显示“子模块”进度（clone 可能很慢）。
+        if (useProgressStore.getState().active) return;
+        useProgressStore.getState().start('submodule');
+        setError(null);
+        try {
+            await UpdateSubmodules(repoRoot, subPaths);
+            useProgressStore.getState().finish();
+            log(subPaths.length ? `子模块已更新：${subPaths.join(', ')}` : '已更新全部子模块');
+            invalidateTree(repoRoot);
+        } catch (err) {
+            const message = String(err);
+            useProgressStore.getState().fail('submodule', message);
+            setError(message);
+        }
+    };
+
+    const submitAddSubmodule = async () => {
+        if (!addSub || addSubBusy || !addSubUrl.trim()) return;
+        setAddSubBusy(true);
+        setAddSubError(null);
+        try {
+            await AddSubmodule(addSub.repoRoot, addSubUrl.trim(), addSubPath.trim());
+            log(`已添加子模块：${addSubPath.trim() || addSubUrl.trim()}`);
+            invalidateTree(addSub.repoRoot);
+            setAddSub(null);
+            setAddSubUrl('');
+            setAddSubPath('');
+        } catch (err) {
+            setAddSubError(String(err));
+        } finally {
+            setAddSubBusy(false);
         }
     };
 
@@ -368,6 +444,25 @@ export function RepoTreePanel() {
         },
         {label: '选择追踪的远程分支…', onClick: () => openTrackingPicker(path)},
         {
+            label: '添加子模块…',
+            title: '把另一个仓库以子模块形式加入当前仓库（写入 .gitmodules）',
+            onClick: () => {
+                setMenuFor(null);
+                setAddSubUrl('');
+                setAddSubPath('');
+                setAddSubError(null);
+                setAddSub({repoRoot: path});
+            },
+        },
+        {
+            label: '更新全部子模块',
+            title: 'git submodule update --init --recursive（仓库没有子模块时是空操作）',
+            onClick: () => {
+                setMenuFor(null);
+                void updateSubmodules(path, []);
+            },
+        },
+        {
             label: '移动到分组',
             submenu: [
                 {label: '无分组', onClick: () => moveRepo(path, '')},
@@ -423,6 +518,23 @@ export function RepoTreePanel() {
     ];
 
     const dirMenuItems = (): ContextMenuItem[] => [
+        // 子模块目录专有入口：未初始化时是“初始化”，其余状态是“更新”。
+        // submoduleState 为 '' 表示普通目录或未在 .gitmodules 声明的嵌套
+        // 仓库，不显示该项（它们不是主仓库登记的子模块）。
+        ...(dirMenu?.entry.isSubmodule && dirMenu.entry.submoduleState !== ''
+            ? [
+                  {
+                      label:
+                          dirMenu.entry.submoduleState === 'uninit' ? '初始化子模块' : '更新子模块',
+                      title: 'git submodule update --init --recursive',
+                      onClick: () => {
+                          const m = dirMenu;
+                          setDirMenu(null);
+                          if (m) void updateSubmodules(m.repoRoot, [m.entry.path]);
+                      },
+                  },
+              ]
+            : []),
         {
             label: '只看此目录的变更',
             disabled: dirMenu?.entry.isSubmodule,
@@ -442,6 +554,8 @@ export function RepoTreePanel() {
         },
         {
             label: '在资源管理器中打开',
+            disabled: dirMenu?.entry.submoduleState === 'uninit',
+            title: dirMenu?.entry.submoduleState === 'uninit' ? '未初始化的子模块目录还不存在' : undefined,
             onClick: () => {
                 const m = dirMenu;
                 setDirMenu(null);
@@ -481,7 +595,10 @@ export function RepoTreePanel() {
                     }}
                 >
                     {entry.isSubmodule ? (
-                        <span className="folder-icon submodule-icon" title="子模块（点击作为仓库打开）">
+                        <span
+                            className={`folder-icon submodule-icon${entry.submoduleState === 'uninit' ? ' submodule-icon--uninit' : ''}`}
+                            title={submoduleTitle(entry)}
+                        >
                             ◧
                         </span>
                     ) : (
@@ -498,6 +615,10 @@ export function RepoTreePanel() {
                     )}
                     <span className="tree-row-main">
                         <span className="dir-name">{entry.name}</span>
+                        {entry.submoduleState === 'uninit' && <span className="submodule-state">未初始化</span>}
+                        {entry.submoduleState === 'conflict' && (
+                            <span className="submodule-state submodule-state--danger">冲突</span>
+                        )}
                     </span>
                 </div>
                 {open && !entry.isSubmodule && (
@@ -605,6 +726,44 @@ export function RepoTreePanel() {
                         <div className="modal-actions">
                             <button onClick={() => {setNewGroupPrompt(false); setNewGroupName('');}}>取消</button>
                             <button className="primary" onClick={() => void createGroup()}>确定</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {addSub && (
+                <div className="modal-overlay">
+                    <div className="modal" onClick={(e) => e.stopPropagation()}>
+                        <h3>添加子模块</h3>
+                        <input
+                            autoFocus
+                            value={addSubUrl}
+                            onChange={(e) => setAddSubUrl(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') void submitAddSubmodule();
+                                if (e.key === 'Escape') setAddSub(null);
+                            }}
+                            placeholder="子模块仓库地址（https / ssh）"
+                        />
+                        <input
+                            value={addSubPath}
+                            onChange={(e) => setAddSubPath(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') void submitAddSubmodule();
+                                if (e.key === 'Escape') setAddSub(null);
+                            }}
+                            placeholder="检出路径（可选，留空按地址命名，如 libs/foo）"
+                        />
+                        {addSubError && <pre className="detail">{addSubError}</pre>}
+                        <div className="modal-actions">
+                            <button onClick={() => setAddSub(null)}>取消</button>
+                            <button
+                                className="primary"
+                                disabled={addSubBusy || !addSubUrl.trim()}
+                                onClick={() => void submitAddSubmodule()}
+                            >
+                                {addSubBusy ? '添加中…' : '确定'}
+                            </button>
                         </div>
                     </div>
                 </div>

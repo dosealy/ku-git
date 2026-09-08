@@ -376,6 +376,13 @@ export class TreeEntry {
     "path": string;
     "isSubmodule": boolean;
 
+    /**
+     * SubmoduleState is set only for submodules declared in .gitmodules
+     * ("ok", "uninit", "modified", "conflict"); "" = plain directory or
+     * an undeclared nested repository.
+     */
+    "submoduleState": string;
+
     /** Creates a new TreeEntry instance. */
     constructor($$source: Partial<TreeEntry> = {}) {
         if (!("name" in $$source)) {
@@ -386,6 +393,9 @@ export class TreeEntry {
         }
         if (!("isSubmodule" in $$source)) {
             this["isSubmodule"] = false;
+        }
+        if (!("submoduleState" in $$source)) {
+            this["submoduleState"] = "";
         }
 
         Object.assign(this, $$source);

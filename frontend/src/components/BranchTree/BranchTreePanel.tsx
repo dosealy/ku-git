@@ -14,7 +14,9 @@ import {
     ListStash,
     ListTags,
     Merge,
+    Pull,
     PullBranch,
+    PullTrackingBranch,
     PushBranch,
     PushTag,
     Rebase,
@@ -332,6 +334,17 @@ export function BranchTreePanel() {
                 },
             },
             {
+                // 拉取该分支的上游：当前分支与工具栏的"拉取"一致
+                // （git pull），其他分支用 fetch 快进更新该分支本身。
+                label: '拉取',
+                disabled: !hasUpstream,
+                title: hasUpstream ? '从上游分支拉取' : '请先为该分支设置追踪分支',
+                onClick: () => {
+                    setMenu(null);
+                    void pullFromUpstream(branch);
+                },
+            },
+            {
                 // 推送到该分支的上游（"origin/main" 中的 origin）。只有
                 // 设置了上游追踪的分支才允许直接推，否则走"推送到…"
                 // 让用户先选一个 remote/远端分支。
@@ -471,6 +484,42 @@ export function BranchTreePanel() {
         }
         const remote = info.upstream.slice(0, slash);
         runPush('push', branch, remote, branch);
+    };
+
+    // "拉取"快捷项：与 pushToUpstream 对称，从 upstream（"origin/main"）
+    // 解析出远程仓库名。当前分支走 git pull（可以产生合并提交）；其他
+    // 分支用 fetch refspec 快进更新该分支本身——git 原生语义保证分叉
+    // （非快进）时直接报错，不会覆盖该分支上的提交。
+    const pullFromUpstream = async (branch: string) => {
+        if (!repoPath) return;
+        const info = branches?.local.find((b) => b.name === branch);
+        if (!info || !info.upstream) return;
+        const slash = info.upstream.indexOf('/');
+        if (slash <= 0) {
+            toast.error(`无法从上游 "${info.upstream}" 解析出远程仓库名`);
+            return;
+        }
+        const remote = info.upstream.slice(0, slash);
+        const remoteBranch = info.upstream.slice(slash + 1);
+        if (useProgressStore.getState().active) return;
+        useProgressStore.getState().start('pull');
+        try {
+            if (info.isHead) {
+                await Pull(repoPath);
+            } else {
+                await PullTrackingBranch(repoPath, remote, branch, remoteBranch);
+            }
+            log(`已拉取 ${info.upstream}${info.isHead ? '' : ` → ${branch}`}`);
+            useProgressStore.getState().finish();
+            refresh();
+            bumpRefresh();
+        } catch (err) {
+            const message = String(err);
+            useProgressStore.getState().fail('pull', message);
+            toast.error(message);
+            // 拉取可能产生合并冲突：失败分支也要刷新状态。
+            bumpRefresh();
+        }
     };
 
     // 通用推送：和 Toolbar 的 runNetworkOp 类似，但接收任意 remote /

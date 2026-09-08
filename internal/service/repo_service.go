@@ -1369,6 +1369,25 @@ func (s *RepoService) RemoveWorktree(repoPath, path string) error {
 	return s.runner.RemoveWorktree(context.Background(), repoPath, path)
 }
 
+// --- Submodules ---
+
+// UpdateSubmodules initializes (when needed) and updates submodules to
+// the commits recorded by the superproject. subPaths empty = all declared
+// submodules. Network fetches go through withAuthRetry.
+func (s *RepoService) UpdateSubmodules(repoPath string, subPaths []string) error {
+	return s.withAuthRetry(func() error {
+		return s.runner.UpdateSubmodules(context.Background(), repoPath, subPaths)
+	})
+}
+
+// AddSubmodule clones url into subPath ("" = derive from the URL) and
+// registers it in .gitmodules. Network clone goes through withAuthRetry.
+func (s *RepoService) AddSubmodule(repoPath, url, subPath string) error {
+	return s.withAuthRetry(func() error {
+		return s.runner.AddSubmodule(context.Background(), repoPath, url, subPath)
+	})
+}
+
 // --- .gitignore ---
 
 // ReadGitignore returns the repo's .gitignore content ("" when absent).
@@ -1692,6 +1711,16 @@ func (s *RepoService) Pull(repoPath string) error {
 func (s *RepoService) PullBranch(repoPath, remote, branch string) error {
 	return s.withAuthRetry(func() error {
 		return s.runner.PullBranch(context.Background(), repoPath, remote, branch, func(line string) { s.emitProgress("pull", line) })
+	})
+}
+
+// PullTrackingBranch fast-forwards the given local branch to its remote
+// tracking branch (fetch with a refspec). Git only allows this for branches
+// that are NOT checked out and only as a fast-forward — the current branch
+// must use Pull instead.
+func (s *RepoService) PullTrackingBranch(repoPath, remote, localBranch, remoteBranch string) error {
+	return s.withAuthRetry(func() error {
+		return s.runner.PullTrackingBranch(context.Background(), repoPath, remote, remoteBranch, localBranch, func(line string) { s.emitProgress("fetch", line) })
 	})
 }
 

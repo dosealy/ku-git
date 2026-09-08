@@ -979,6 +979,24 @@ input {
     font-size: 0.85rem;
 }
 
+/* Uninitialized submodule: dimmed icon + trailing state badge (the row
+   main area is flex, so margin-left auto pushes the badge to the right). */
+.submodule-icon--uninit {
+    opacity: 0.45;
+}
+
+.submodule-state {
+    font-size: 0.7rem;
+    opacity: 0.5;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.submodule-state--danger {
+    opacity: 1;
+    color: var(--danger);
+}
+
 .stash-btn,
 .undo-btn {
     font-size: 0.78rem;

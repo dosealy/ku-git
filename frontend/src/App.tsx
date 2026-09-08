@@ -60,7 +60,7 @@ function StatusBar({gitVersion}: {gitVersion: string}) {
 
     // op ids are English verbs chosen by the backend; show the localized
     // noun in the status bar so an idle glance reads naturally.
-    const opNames: Record<string, string> = {fetch: '获取', pull: '拉取', push: '推送', clone: '克隆'};
+    const opNames: Record<string, string> = {fetch: '获取', pull: '拉取', push: '推送', clone: '克隆', submodule: '子模块'};
     const opName = (op: string) => opNames[op] ?? op;
 
     const opLabel = active

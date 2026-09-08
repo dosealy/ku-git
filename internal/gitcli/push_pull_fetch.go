@@ -63,6 +63,25 @@ func (r *Runner) PullBranch(ctx context.Context, dir, remote, branch string, onL
 	return err
 }
 
+// PullTrackingBranch fast-forwards localBranch to remoteBranch on remote
+// (`git fetch <remote> <remoteBranch>:<localBranch> --progress`). Git only
+// allows a branch to be updated this way when it is NOT checked out and the
+// update is a fast-forward; anything else fails with git's own message, so
+// the current branch must use Pull instead.
+func (r *Runner) PullTrackingBranch(ctx context.Context, dir, remote, remoteBranch, localBranch string, onLine func(string)) error {
+	if err := validateRefArg("远程名", remote); err != nil {
+		return err
+	}
+	if err := validateRefArg("远程分支", remoteBranch); err != nil {
+		return err
+	}
+	if err := validateRefArg("本地分支", localBranch); err != nil {
+		return err
+	}
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "fetch", "--progress", "--", remote, remoteBranch+":"+localBranch)
+	return err
+}
+
 // Push runs `git push --progress` for the current branch to its upstream.
 func (r *Runner) Push(ctx context.Context, dir string, onLine func(string)) error {
 	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "push", "--progress")

@@ -17,6 +17,10 @@ type TreeEntry struct {
 	Name        string `json:"name"`
 	Path        string `json:"path"` // repo-relative, forward slashes
 	IsSubmodule bool   `json:"isSubmodule"`
+	// SubmoduleState is set only for submodules declared in .gitmodules
+	// ("ok", "uninit", "modified", "conflict"); "" = plain directory or
+	// an undeclared nested repository.
+	SubmoduleState string `json:"submoduleState"`
 }
 
 // ListSubmodules returns every submodule declared in .gitmodules, from
@@ -40,12 +44,28 @@ func (r *Runner) ListSubmodules(ctx context.Context, dir string) ([]TreeEntry, e
 		}
 		subPath := filepath.ToSlash(fields[1])
 		entries = append(entries, TreeEntry{
-			Name:        path.Base(subPath),
-			Path:        subPath,
-			IsSubmodule: true,
+			Name:           path.Base(subPath),
+			Path:           subPath,
+			IsSubmodule:    true,
+			SubmoduleState: submoduleState(fields[0]),
 		})
 	}
 	return entries, nil
+}
+
+// submoduleState maps the one-char status prefix of a `git submodule
+// status` line ("-", "+", "U", " ") to the frontend-facing token.
+func submoduleState(shaField string) string {
+	switch {
+	case strings.HasPrefix(shaField, "-"):
+		return "uninit"
+	case strings.HasPrefix(shaField, "+"):
+		return "modified"
+	case strings.HasPrefix(shaField, "U"):
+		return "conflict"
+	default:
+		return "ok"
+	}
 }
 
 // ListTreeEntries lists the directories and submodules directly below

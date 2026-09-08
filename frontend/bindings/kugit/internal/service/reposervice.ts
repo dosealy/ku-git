@@ -106,6 +106,14 @@ export function AddRepositoryDialog(groupID: string): $CancellablePromise<$model
 }
 
 /**
+ * AddSubmodule clones url into subPath ("" = derive from the URL) and
+ * registers it in .gitmodules. Network clone goes through withAuthRetry.
+ */
+export function AddSubmodule(repoPath: string, url: string, subPath: string): $CancellablePromise<void> {
+    return $Call.ByID(1044924617, repoPath, url, subPath);
+}
+
+/**
  * AddToGitignore appends one pattern to the repo's .gitignore.
  */
 export function AddToGitignore(repoPath: string, pattern: string): $CancellablePromise<void> {
@@ -741,6 +749,16 @@ export function PullBranch(repoPath: string, remote: string, branch: string): $C
 }
 
 /**
+ * PullTrackingBranch fast-forwards the given local branch to its remote
+ * tracking branch (fetch with a refspec). Git only allows this for branches
+ * that are NOT checked out and only as a fast-forward — the current branch
+ * must use Pull instead.
+ */
+export function PullTrackingBranch(repoPath: string, remote: string, localBranch: string, remoteBranch: string): $CancellablePromise<void> {
+    return $Call.ByID(687830336, repoPath, remote, localBranch, remoteBranch);
+}
+
+/**
  * Push runs `git push --progress` for the current branch to its upstream.
  */
 export function Push(repoPath: string): $CancellablePromise<void> {
@@ -1074,6 +1092,15 @@ export function Unstage(repoPath: string, paths: string[]): $CancellablePromise<
  */
 export function UpdateBaseURL(): $CancellablePromise<string> {
     return $Call.ByID(838126175);
+}
+
+/**
+ * UpdateSubmodules initializes (when needed) and updates submodules to
+ * the commits recorded by the superproject. subPaths empty = all declared
+ * submodules. Network fetches go through withAuthRetry.
+ */
+export function UpdateSubmodules(repoPath: string, subPaths: string[]): $CancellablePromise<void> {
+    return $Call.ByID(3654353328, repoPath, subPaths);
 }
 
 /**
