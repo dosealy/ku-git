@@ -91,6 +91,9 @@ func main() {
 			SetTitle(title).
 			PromptForSingleSelection()
 	})
+	// Same package, so we can assign the unexported field directly and
+	// keep SetWindow out of the generated frontend bindings.
+	appSvc.win = win
 	repoService.SetWindowMinimisedCheck(win.IsMinimised)
 	repoService.SetQuitApplication(app.Quit)
 

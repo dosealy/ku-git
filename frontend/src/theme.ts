@@ -1,3 +1,5 @@
+import {SetDarkTitleBar} from '../bindings/kugit/app';
+
 export type Theme = 'light' | 'dark';
 
 const STORAGE_KEY = 'kugit-theme';
@@ -17,10 +19,11 @@ export function resolveInitialTheme(): Theme {
 
 // color-scheme 让 Chromium 用对应模式渲染滚动条、表单控件等原生外观。
 // v3 移除了 WindowSetDarkTheme/WindowSetLightTheme 运行时 API，
-// 纯 Web 侧设置即可覆盖界面内的原生控件外观。
+// 原生标题栏通过 App 服务的 DWM 调用（SetDarkTitleBar）同步。
 export function applyTheme(theme: Theme) {
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.style.colorScheme = theme;
+    SetDarkTitleBar(theme === 'dark').catch(() => {});
 }
 
 export function setTheme(theme: Theme) {

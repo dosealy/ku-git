@@ -1,12 +1,14 @@
 import {useEffect, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
+import i18n from '../../i18n';
 
 function describeState(entry: gitmodel.StatusEntry): string {
-    if (entry.conflicted) return '冲突';
-    if (entry.untracked) return '未跟踪';
-    if (entry.staged && entry.unstaged) return '部分暂存';
-    if (entry.staged) return '已暂存';
-    return '未暂存';
+    if (entry.conflicted) return i18n.t('stage.stateConflicted');
+    if (entry.untracked) return i18n.t('stage.stateUntracked');
+    if (entry.staged && entry.unstaged) return i18n.t('stage.statePartial');
+    if (entry.staged) return i18n.t('stage.stateStaged');
+    return i18n.t('stage.stateUnstaged');
 }
 
 interface CommitDialogProps {
@@ -53,6 +55,7 @@ function saveRecent(list: RecentMessage[]) {
 }
 
 export function CommitDialog({entries, branch, onCancel, onConfirm, committing, initialSubject, initialBody, concludingOp}: CommitDialogProps) {
+    const {t} = useTranslation();
     const [subject, setSubject] = useState(initialSubject ?? '');
     const [body, setBody] = useState(initialBody ?? '');
     const [amend, setAmend] = useState(false);
@@ -109,19 +112,19 @@ export function CommitDialog({entries, branch, onCancel, onConfirm, committing, 
         <div className="modal-overlay">
             <div className="modal commit-dialog" onClick={(e) => e.stopPropagation()}>
                 <div className="commit-dialog-header">
-                    <h3>提交到 {branch}</h3>
+                    <h3>{t('commit.commitTo', {branch})}</h3>
                 </div>
 
                 <div className="commit-dialog-top">
                     <div className="commit-dialog-section-label">
-                        将要提交的文件 <span className="commit-dialog-count">({entries.length})</span>
+                        {t('commit.filesToCommit')} <span className="commit-dialog-count">({entries.length})</span>
                     </div>
                     <ul className="commit-dialog-file-list">
                         {entries.length === 0 && (
                             <li className="empty">
                                 {concludingOp
-                                    ? '结束合并/cherry-pick：冲突已全部解决，提交后将创建合并提交'
-                                    : '没有要提交的文件'}
+                                    ? t('commit.concludingOpEmpty')
+                                    : t('commit.noFiles')}
                             </li>
                         )}
                         {entries.map((entry) => (
@@ -137,15 +140,15 @@ export function CommitDialog({entries, branch, onCancel, onConfirm, committing, 
 
                 <div className="commit-dialog-bottom">
                     <div className="commit-dialog-section-label">
-                        提交信息
+                        {t('commit.message')}
                         {recent.length > 0 && (
                             <button
                                 type="button"
                                 className="commit-dialog-recent-toggle"
                                 onClick={() => setRecentOpen((v) => !v)}
-                                title="从最近提交消息中选择"
+                                title={t('commit.recentTitle')}
                             >
-                                最近 {recentOpen ? '▲' : '▼'}
+                                {t('commit.recent')} {recentOpen ? '▲' : '▼'}
                             </button>
                         )}
                     </div>
@@ -165,7 +168,7 @@ export function CommitDialog({entries, branch, onCancel, onConfirm, committing, 
                                 className="commit-dialog-prefix-btn"
                                 onClick={() => insertPrefix(p)}
                                 type="button"
-                                title={`添加 ${p} 前缀`}
+                                title={t('commit.prefixTitle', {prefix: p})}
                             >
                                 {p}
                             </button>
@@ -174,35 +177,35 @@ export function CommitDialog({entries, branch, onCancel, onConfirm, committing, 
                     <input
                         ref={subjectRef}
                         className="commit-dialog-subject"
-                        placeholder="提交说明（必填）"
+                        placeholder={t('commit.subjectPlaceholder')}
                         value={subject}
                         onChange={(e) => setSubject(e.target.value)}
                         onKeyDown={onSubjectKey}
                     />
                     <textarea
                         className="commit-dialog-body"
-                        placeholder="详细描述（可选）"
+                        placeholder={t('commit.bodyPlaceholder')}
                         value={body}
                         onChange={(e) => setBody(e.target.value)}
                         rows={4}
                     />
                     <label className="commit-dialog-amend">
                         <input type="checkbox" checked={amend} onChange={(e) => setAmend(e.target.checked)} />
-                        修改上一次提交 (amend)
+                        {t('commit.amend')}
                     </label>
                 </div>
 
                 <div className="commit-dialog-actions">
-                    <span className="commit-dialog-hint">Ctrl/⌘+Enter 提交</span>
+                    <span className="commit-dialog-hint">{t('commit.shortcutHint')}</span>
                     <button onClick={onCancel} disabled={committing}>
-                        取消
+                        {t('common.cancel')}
                     </button>
                     <button
                         className="primary-btn"
                         onClick={submit}
                         disabled={!canSubmit}
                     >
-                        {committing ? '提交中…' : '提交'}
+                        {committing ? t('commit.committing') : t('commit.commit')}
                     </button>
                 </div>
             </div>

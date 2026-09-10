@@ -1,3 +1,5 @@
+import {useTranslation} from 'react-i18next';
+
 interface Props {
     title: string;
     message: string;
@@ -6,16 +8,17 @@ interface Props {
     onCancel: () => void;
 }
 
-export function ConfirmDialog({title, message, confirmLabel = '确认', onConfirm, onCancel}: Props) {
+export function ConfirmDialog({title, message, confirmLabel, onConfirm, onCancel}: Props) {
+    const {t} = useTranslation();
     return (
         <div className="modal-overlay">
             <div className="modal" onClick={(e) => e.stopPropagation()}>
                 <h3>{title}</h3>
                 <p>{message}</p>
                 <div className="modal-actions">
-                    <button onClick={onCancel}>取消</button>
+                    <button onClick={onCancel}>{t('common.cancel')}</button>
                     <button className="danger-btn" onClick={onConfirm}>
-                        {confirmLabel}
+                        {confirmLabel ?? t('common.confirm')}
                     </button>
                 </div>
             </div>

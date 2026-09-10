@@ -12,6 +12,16 @@
 import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 /**
+ * SetDarkTitleBar switches the native Windows title bar between the dark
+ * and light themes. Wails v3 has no runtime theme API (window options are
+ * applied at creation only), so we talk to DWM directly through the
+ * window's native handle. Harmless on failure; safe to call repeatedly.
+ */
+export function SetDarkTitleBar(dark: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2559726692, dark);
+}
+
+/**
  * Version returns the build-time-injected version string. "dev" in dev mode.
  */
 export function Version(): $CancellablePromise<string> {

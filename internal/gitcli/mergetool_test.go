@@ -98,7 +98,7 @@ func TestOpenMergeToolConfiguredTool(t *testing.T) {
 	if err != nil {
 		t.Fatalf("第二次 OpenMergeTool() error = %v", err)
 	}
-	if !strings.Contains(msg, "没有待解决的冲突") {
+	if !strings.Contains(msg, "No conflicts to resolve") {
 		t.Errorf("第二次 OpenMergeTool() 消息 = %q, 应说明没有待解决冲突", msg)
 	}
 }

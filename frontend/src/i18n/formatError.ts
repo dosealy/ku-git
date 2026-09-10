@@ -121,6 +121,13 @@ function buildParams(e: ErrorLike): Record<string, any> | undefined {
   if (!p.stderr && e.message) {
     const tail = e.message.match(/\([^()]*key=[^()]*\):\s?([\s\S]+)/)
     if (tail) p.stderr = tail[1]
+    // *CodedError 经 Wails 桥接后只剩 message 字符串，形如
+    // "service.x.y: <cause>"（Params 不跨桥）。把 cause 整体作为
+    // stderr 占位透出，模板里的 {{stderr}} 才能展示 cause 细节。
+    else if (DOTTED_CODE_RE.test(e.message.trim().split(/[\s:(]/)[0])) {
+      const sep = e.message.indexOf(': ')
+      if (sep >= 0) p.stderr = e.message.slice(sep + 2)
+    }
   }
   return Object.keys(p).length ? p : undefined
 }

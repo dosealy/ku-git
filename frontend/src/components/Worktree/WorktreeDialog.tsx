@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
 import type * as service from '../../../bindings/kugit/internal/service/models';
 import {AddWorktree, ListBranches, ListWorktrees} from '../../../bindings/kugit/internal/service/reposervice';
@@ -23,6 +24,7 @@ export function WorktreeDialog({
     onCreated: () => void;
 }) {
     const log = useActivityLogStore((s) => s.log);
+    const {t} = useTranslation();
     const [branchName, setBranchName] = useState('');
     const [dirName, setDirName] = useState('');
     const [localBranches, setLocalBranches] = useState<service.LocalBranchInfo[]>([]);
@@ -61,7 +63,7 @@ export function WorktreeDialog({
         setError(null);
         try {
             await AddWorktree(repoPath, `${repoPath}\\..\\${d}`, b);
-            log(`已创建工作树 ${d}（${b}）`);
+            log(t('worktree.createdLog', {dir: d, branch: b}));
             onCreated();
             onClose();
         } catch (err) {
@@ -75,58 +77,58 @@ export function WorktreeDialog({
         <div className="modal-overlay">
             <div className="modal worktree-modal" onClick={(e) => e.stopPropagation()}>
                 <div className="modal-head">
-                    <h3>新建工作树</h3>
-                    <button className="modal-close" disabled={busy} title="关闭" onClick={onClose}>
+                    <h3>{t('worktree.newWorktreeTitle')}</h3>
+                    <button className="modal-close" disabled={busy} title={t('common.close')} onClick={onClose}>
                         ×
                     </button>
                 </div>
                 <div className="modal-form">
-                    <label className="modal-label">目标分支</label>
+                    <label className="modal-label">{t('worktree.targetBranch')}</label>
                     <select
                         value={branchName}
                         onChange={(e) => onPickBranch(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && void add()}
                     >
-                        <option value="">选择分支…</option>
-                        <optgroup label="本地分支">
+                        <option value="">{t('worktree.pickBranch')}</option>
+                        <optgroup label={t('worktree.localBranches')}>
                             {localBranches.map((b) => (
                                 <option key={b.name} value={b.name} disabled={checkedOut.has(b.name)}>
-                                    {b.name}{b.isHead ? '（当前）' : ''}{checkedOut.has(b.name) ? '（已检出）' : ''}
+                                    {b.name}{b.isHead ? t('worktree.currentSuffix') : ''}{checkedOut.has(b.name) ? t('worktree.checkedOutSuffix') : ''}
                                 </option>
                             ))}
                         </optgroup>
                         {remoteBranches.length > 0 && (
-                            <optgroup label="远程分支（检出为分离 HEAD）">
+                            <optgroup label={t('worktree.remoteBranches')}>
                                 {remoteBranches.map((b) => (
                                     <option key={b} value={b}>{b}</option>
                                 ))}
                             </optgroup>
                         )}
                     </select>
-                    <label className="modal-label">目录名</label>
+                    <label className="modal-label">{t('worktree.dirName')}</label>
                     <input
-                        placeholder="目录名（创建在仓库同级）"
+                        placeholder={t('worktree.dirNamePlaceholder')}
                         value={dirName}
                         onChange={(e) => setDirName(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && void add()}
                         autoFocus
                     />
                     <p className="modal-hint">
-                        新目录将创建在当前仓库的同级位置，检出所选分支。同一分支不能在多个工作树中同时检出。
+                        {t('worktree.hint')}
                     </p>
                     {error && <pre className="detail">{error}</pre>}
                 </div>
                 <div className="modal-actions">
                     <div className="modal-actions-spacer" />
                     <button disabled={busy} onClick={onClose}>
-                        取消
+                        {t('common.cancel')}
                     </button>
                     <button
                         className="primary-btn"
                         disabled={busy || !branchName.trim() || !dirName.trim()}
                         onClick={() => void add()}
                     >
-                        创建
+                        {t('common.create')}
                     </button>
                 </div>
             </div>

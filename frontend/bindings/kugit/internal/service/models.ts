@@ -543,6 +543,75 @@ export class UpdateCheckResult {
 }
 
 /**
+ * UpdateStatus is the authoritative single-row update state. It is
+ * persisted to state.json inside the update directory and is the ONLY
+ * source of truth for every piece of update UI (status-bar badge, update
+ * modal, About panel): the frontend renders from this row — never from
+ * session-local event variables — so closing a modal or restarting the
+ * app can never "forget" a finished download.
+ */
+export class UpdateStatus {
+    "status": string;
+
+    /**
+     * Current is the version of the RUNNING build (re-filled on load so
+     * the row always reflects the binary that read it).
+     */
+    "current"?: string;
+    "latest"?: string;
+
+    /**
+     * LocalPath is where the staged installer lives once status=ready.
+     */
+    "localPath"?: string;
+
+    /**
+     * Error is the raw download failure message for status=failed.
+     */
+    "error"?: string;
+
+    /**
+     * Written/Total drive the progress bar while status=downloading.
+     */
+    "written": number;
+    "total": number;
+
+    /**
+     * Info is the metadata of the version this row refers to. It carries
+     * json tags (see updater.UpdateInfo) so persisting it inside this row
+     * is safe.
+     */
+    "info"?: updater$0.UpdateInfo | null;
+
+    /** Creates a new UpdateStatus instance. */
+    constructor($$source: Partial<UpdateStatus> = {}) {
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("written" in $$source)) {
+            this["written"] = 0;
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UpdateStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UpdateStatus {
+        const $$createField7_0 = $$createType6;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("info" in $$parsedSource) {
+            $$parsedSource["info"] = $$createField7_0($$parsedSource["info"]);
+        }
+        return new UpdateStatus($$parsedSource as Partial<UpdateStatus>);
+    }
+}
+
+/**
  * UpdaterConfig wires the updater to the running RepoService. Version is
  * injected from main.go via -ldflags; BaseURL can be overridden by the
  * KUGIT_UPDATE_URL environment variable (the default lives in

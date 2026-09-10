@@ -1,4 +1,6 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import i18n from '../../i18n';
 import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
 import {
     AddToGitignore,
@@ -29,12 +31,12 @@ import {FileHistoryDialog} from './FileHistoryDialog';
 import {GitignoreDialog} from './GitignoreDialog';
 
 function describeState(entry: gitmodel.StatusEntry): string {
-    if (entry.conflicted) return '冲突';
-    if (entry.untracked) return '未跟踪';
-    if (entry.ignored) return '已忽略';
-    if (entry.staged && entry.unstaged) return '部分暂存';
-    if (entry.staged) return '已暂存';
-    return '未暂存';
+    if (entry.conflicted) return i18n.t('stage.stateConflicted');
+    if (entry.untracked) return i18n.t('stage.stateUntracked');
+    if (entry.ignored) return i18n.t('stage.stateIgnored');
+    if (entry.staged && entry.unstaged) return i18n.t('stage.statePartial');
+    if (entry.staged) return i18n.t('stage.stateStaged');
+    return i18n.t('stage.stateUnstaged');
 }
 
 function stateClass(entry: gitmodel.StatusEntry): string {
@@ -51,6 +53,7 @@ type PendingConfirm =
     | {kind: 'clean'; paths: string[]};
 
 export function StagePanel() {
+    const {t} = useTranslation();
     const repoPath = useActiveRepoStore((s) => s.repoPath);
     const selectedFile = useActiveRepoStore((s) => s.selectedFile);
     const setSelectedFile = useActiveRepoStore((s) => s.setSelectedFile);
@@ -190,8 +193,8 @@ export function StagePanel() {
         }
     };
 
-    const stagePath = (path: string) => withRefresh(() => Stage(repoPath!, [path]), `已暂存 ${path}`);
-    const unstagePath = (path: string) => withRefresh(() => Unstage(repoPath!, [path]), `已取消暂存 ${path}`);
+    const stagePath = (path: string) => withRefresh(() => Stage(repoPath!, [path]), t('stage.stagedPath', {path}));
+    const unstagePath = (path: string) => withRefresh(() => Unstage(repoPath!, [path]), t('stage.unstagedPath', {path}));
 
     const selectedEntries = entries.filter((e) => selectedPaths.has(e.path));
     const selectedCount = selectedEntries.length;
@@ -217,7 +220,7 @@ export function StagePanel() {
         if (targets.length === 0) return;
         await withRefresh(
             () => Stage(repoPath!, targets.map((e) => e.path)),
-            `已暂存 ${targets.length} 个文件`,
+            t('stage.stagedFiles', {count: targets.length}),
         );
     };
 
@@ -226,7 +229,7 @@ export function StagePanel() {
         if (targets.length === 0) return;
         await withRefresh(
             () => Unstage(repoPath!, targets.map((e) => e.path)),
-            `已取消暂存 ${targets.length} 个文件`,
+            t('stage.unstagedFiles', {count: targets.length}),
         );
     };
 
@@ -269,7 +272,7 @@ export function StagePanel() {
             for (const p of targets) {
                 await AddToGitignore(repoPath, p);
             }
-            log(`已把 ${targets.length} 个条目加入 .gitignore${stagedPaths.length > 0 ? `（已先取消暂存 ${stagedPaths.length} 个）` : ''}`);
+            log(t('stage.ignoredEntries', {count: targets.length}) + (stagedPaths.length > 0 ? t('stage.ignoredStagedSuffix', {count: stagedPaths.length}) : ''));
             bumpRefresh();
         } catch (err) {
             setError(String(err));
@@ -285,7 +288,7 @@ export function StagePanel() {
         try {
             if (one.staged) await Unstage(repoPath, [path]);
             await AddToGitignore(repoPath, path);
-            log(`已把 ${path} 加入 .gitignore${one.staged ? '（已先取消暂存）' : ''}`);
+            log(t('stage.ignoredPath', {path}) + (one.staged ? t('stage.ignoredStagedSuffixSingle') : ''));
             bumpRefresh();
         } catch (err) {
             setError(String(err));
@@ -343,10 +346,10 @@ export function StagePanel() {
             if (amend) {
                 // Amend：把已暂存的改动并入上一次提交并替换提交信息。
                 await AmendLastCommit(repoPath, message.trim());
-                log(`已修改上一次提交：${message.trim()}`);
+                log(t('stage.amendedCommit', {message: message.trim()}));
             } else {
                 await Commit(repoPath, message.trim());
-                log(`已提交：${message.trim()}`);
+                log(t('stage.committed', {message: message.trim()}));
             }
             setCommitOpen(false);
             // bumpRefresh alone re-runs the status effect below; calling
@@ -365,7 +368,7 @@ export function StagePanel() {
         if (!repoPath) return;
         try {
             await StashPush(repoPath, stashMessage.trim());
-            log(stashMessage.trim() ? `已贮藏：${stashMessage.trim()}` : '已贮藏工作区更改');
+            log(stashMessage.trim() ? t('stage.stashedNamed', {message: stashMessage.trim()}) : t('stage.stashedDefault'));
             setStashMessage('');
             setStashForm(false);
             bumpRefresh();
@@ -382,10 +385,10 @@ export function StagePanel() {
         try {
             if (side === 'ours') {
                 await ResolveConflictOurs(repoPath, path);
-                log(`已用我方版本解决冲突：${path}`);
+                log(t('stage.resolvedOurs', {path}));
             } else {
                 await ResolveConflictTheirs(repoPath, path);
-                log(`已用对方版本解决冲突：${path}`);
+                log(t('stage.resolvedTheirs', {path}));
             }
             bumpRefresh();
         } catch (err) {
@@ -416,7 +419,7 @@ export function StagePanel() {
         setError(null);
         try {
             const target = await UndoLastOperation(repoPath);
-            log(`已撤销上次操作，回到 ${target.sha.slice(0, 7)}（${target.action}）`);
+            log(t('stage.undoneLastOp', {sha: target.sha.slice(0, 7), action: target.action}));
             bumpRefresh();
         } catch (err) {
             setError(String(err));
@@ -498,12 +501,12 @@ export function StagePanel() {
         if (kind === 'discard') {
             await withRefresh(
                 () => DiscardChanges(repoPath!, paths),
-                `已放弃 ${paths.length} 个文件的更改`,
+                t('stage.discardedLog', {count: paths.length}),
             );
         } else {
             await withRefresh(
                 () => CleanUntracked(repoPath!, paths),
-                `已删除 ${paths.length} 个未跟踪文件`,
+                t('stage.deletedLog', {count: paths.length}),
             );
         }
     };
@@ -595,8 +598,8 @@ export function StagePanel() {
     const buildMenuItems = (): ContextMenuItem[] => {
         if (selectedCount === 0) {
             return [
-                {label: '撤销上次操作…', title: '把 HEAD 重置到上一次操作之前（reflog HEAD@{1}，硬重置）', onClick: () => setUndoConfirm(true)},
-                {label: '编辑 .gitignore…', title: '编辑 .gitignore 忽略规则', onClick: () => setGitignoreOpen(true)},
+                {label: t('stage.menuUndo'), title: t('stage.menuUndoTitle'), onClick: () => setUndoConfirm(true)},
+                {label: t('stage.menuEditGitignore'), title: t('stage.menuEditGitignoreTitle'), onClick: () => setGitignoreOpen(true)},
             ];
         }
 
@@ -607,42 +610,42 @@ export function StagePanel() {
         // 冲突解决（仅单文件时有意义）
         if (single?.conflicted) {
             items.push(
-                {label: '解决冲突…', title: '打开内置冲突解决器：逐块选择保留哪一侧', onClick: () => setConflictPath(single.path)},
-                {label: '用我方版本解决', title: '保留当前分支的版本并标记为已解决', onClick: () => resolveConflict(single.path, 'ours')},
-                {label: '用对方版本解决', title: '采用被合并分支的版本并标记为已解决', onClick: () => resolveConflict(single.path, 'theirs')},
-                {label: '外部合并工具', title: '启动 git 配置的合并工具手动解决', onClick: openMergeTool},
+                {label: t('stage.menuResolveConflict'), title: t('stage.menuResolveConflictTitle'), onClick: () => setConflictPath(single.path)},
+                {label: t('stage.menuResolveOurs'), title: t('stage.menuResolveOursTitle'), onClick: () => resolveConflict(single.path, 'ours')},
+                {label: t('stage.menuResolveTheirs'), title: t('stage.menuResolveTheirsTitle'), onClick: () => resolveConflict(single.path, 'theirs')},
+                {label: t('stage.menuMergeTool'), title: t('stage.menuMergeToolTitle'), onClick: openMergeTool},
             );
         }
 
         // 暂存
         const stageable = selectedEntries.filter((e) => e.unstaged && !e.untracked && !e.conflicted);
         if (stageable.length > 0) {
-            items.push({label: n === 1 ? '暂存' : `暂存 ${stageable.length} 个文件`, onClick: () => void stageSelected()});
+            items.push({label: n === 1 ? t('stage.stage') : t('stage.stageFiles', {count: stageable.length}), onClick: () => void stageSelected()});
         }
         // 取消暂存
         const unstageable = selectedEntries.filter((e) => e.staged);
         if (unstageable.length > 0) {
-            items.push({label: n === 1 ? '取消暂存' : `取消暂存 ${unstageable.length} 个文件`, onClick: () => void unstageSelected()});
+            items.push({label: n === 1 ? t('stage.unstage') : t('stage.unstageFiles', {count: unstageable.length}), onClick: () => void unstageSelected()});
         }
         // 贮藏（单文件入口，因为贮藏是整体操作）
         if (single && !single.conflicted) {
-            items.push({label: '贮藏…', title: '把当前工作区更改存入贮藏（Ctrl+S）', onClick: () => {setStashMessage(''); setStashForm(true);}});
+            items.push({label: t('stage.menuStash'), title: t('stage.menuStashTitle'), onClick: () => {setStashMessage(''); setStashForm(true);}});
         }
         // 文件历史（仅单文件）
         if (single) {
-            items.push({label: '文件历史…', title: '查看此文件的提交历史与 Blame', onClick: () => openFileHistory(single.path)});
+            items.push({label: t('stage.menuFileHistory'), title: t('stage.menuFileHistoryTitle'), onClick: () => openFileHistory(single.path)});
         }
         // 忽略
         items.push({
-            label: n === 1 ? '添加到 .gitignore' : `忽略 ${n} 个文件（添加到 .gitignore）`,
-            title: n === 1 ? '把此文件加入 .gitignore 忽略规则' : '已暂存的文件会先自动取消暂存，再把路径追加到 .gitignore',
+            label: n === 1 ? t('stage.menuIgnoreOne') : t('stage.menuIgnoreMany', {count: n}),
+            title: n === 1 ? t('stage.menuIgnoreOneTitle') : t('stage.menuIgnoreManyTitle'),
             onClick: () => void ignoreSelected(),
         });
         // 放弃更改（已跟踪且有未暂存修改）
         const discardable = selectedEntries.filter((e) => e.unstaged && !e.untracked);
         if (discardable.length > 0) {
             items.push({
-                label: n === 1 ? '放弃更改…' : `放弃 ${discardable.length} 个文件的更改…`,
+                label: n === 1 ? t('stage.menuDiscardOne') : t('stage.menuDiscardMany', {count: discardable.length}),
                 danger: true,
                 onClick: discardSelected,
             });
@@ -651,7 +654,7 @@ export function StagePanel() {
         const untrackedFiles = selectedEntries.filter((e) => e.untracked);
         if (untrackedFiles.length > 0) {
             items.push({
-                label: n === 1 ? '删除文件…' : `删除 ${untrackedFiles.length} 个未跟踪文件…`,
+                label: n === 1 ? t('stage.menuDeleteOne') : t('stage.menuDeleteMany', {count: untrackedFiles.length}),
                 danger: true,
                 onClick: () => setConfirm({kind: 'clean', paths: untrackedFiles.map((e) => e.path)}),
             });
@@ -659,25 +662,25 @@ export function StagePanel() {
 
         // 全局动作
         items.push(
-            {label: '撤销上次操作…', title: '把 HEAD 重置到上一次操作之前（reflog HEAD@{1}，硬重置）', onClick: () => setUndoConfirm(true)},
-            {label: '编辑 .gitignore…', title: '编辑 .gitignore 忽略规则', onClick: () => setGitignoreOpen(true)},
+            {label: t('stage.menuUndo'), title: t('stage.menuUndoTitle'), onClick: () => setUndoConfirm(true)},
+            {label: t('stage.menuEditGitignore'), title: t('stage.menuEditGitignoreTitle'), onClick: () => setGitignoreOpen(true)},
         );
         return items;
     };
 
     if (!repoPath) {
-        return <div className="panel empty-hint">请先在左侧"仓库"面板选择一个仓库</div>;
+        return <div className="panel empty-hint">{t('stage.noRepo')}</div>;
     }
     if (error) {
         return (
             <div className="panel">
                 <pre className="detail">{error}</pre>
-                <button onClick={refresh}>重试</button>
+                <button onClick={refresh}>{t('common.retry')}</button>
             </div>
         );
     }
     if (!status) {
-        return <div className="panel empty-hint">加载中…</div>;
+        return <div className="panel empty-hint">{t('common.loading')}</div>;
     }
 
     const totalHasStaged = (status.entries ?? []).some((e) => e.staged);
@@ -689,18 +692,18 @@ export function StagePanel() {
                     <span className="stage-filter-icon" aria-hidden>▦</span>
                     <span className="stage-filter-path">{folderFilter}/</span>
                     <span className="stage-filter-count">
-                        {entries.length}/{status.entries?.length ?? 0} 个变更
+                        {t('stage.filterCount', {shown: entries.length, total: status.entries?.length ?? 0})}
                     </span>
-                    <button className="stage-filter-clear" title="清除目录过滤" onClick={() => setFolderFilter(null)}>
+                    <button className="stage-filter-clear" title={t('stage.clearFilter')} onClick={() => setFolderFilter(null)}>
                         ×
                     </button>
                 </div>
             )}
             <div className="file-list-scroll" ref={fileScrollRef} onContextMenu={(e) => openMenu(e, null)}>
                 <div className="file-list-header" aria-hidden>
-                    <span className="file-name">名称</span>
-                    <span className="state">状态</span>
-                    <span className="path">路径</span>
+                    <span className="file-name">{t('stage.colName')}</span>
+                    <span className="state">{t('stage.colState')}</span>
+                    <span className="path">{t('stage.colPath')}</span>
                 </div>
                 {/* tabIndex makes the list keyboard-focusable: clicking a row
                     moves focus here (Chromium focuses the nearest focusable
@@ -710,7 +713,7 @@ export function StagePanel() {
                 <ul className="file-list" tabIndex={0} onKeyDown={onListKeyDown}>
                 {entries.length === 0 && (
                     <li className="empty">
-                        {folderFilter ? `「${folderFilter}」下没有变更` : '工作区干净'}
+                        {folderFilter ? t('stage.noChangesUnder', {folder: folderFilter}) : t('stage.cleanTree')}
                     </li>
                 )}
                 {entries.map((entry) => {
@@ -743,13 +746,13 @@ export function StagePanel() {
 
             {confirm && (
                 <ConfirmDialog
-                    title={confirm.kind === 'discard' ? '放弃更改' : '删除文件'}
+                    title={confirm.kind === 'discard' ? t('stage.confirmDiscardTitle') : t('stage.confirmDeleteTitle')}
                     message={
                         confirm.kind === 'discard'
-                            ? `确定要放弃 ${confirm.paths.length} 个文件的未暂存更改吗？此操作不可撤销。\n\n${confirm.paths.slice(0, 8).join('\n')}${confirm.paths.length > 8 ? `\n…及其他 ${confirm.paths.length - 8} 个` : ''}`
-                            : `确定要删除 ${confirm.paths.length} 个未跟踪文件吗？此操作不可撤销。\n\n${confirm.paths.slice(0, 8).join('\n')}${confirm.paths.length > 8 ? `\n…及其他 ${confirm.paths.length - 8} 个` : ''}`
+                            ? t('stage.discardConfirmBody', {count: confirm.paths.length, paths: confirm.paths.slice(0, 8).join('\n'), more: confirm.paths.length > 8 ? t('stage.confirmMore', {count: confirm.paths.length - 8}) : ''})
+                            : t('stage.deleteConfirmBody', {count: confirm.paths.length, paths: confirm.paths.slice(0, 8).join('\n'), more: confirm.paths.length > 8 ? t('stage.confirmMore', {count: confirm.paths.length - 8}) : ''})
                     }
-                    confirmLabel={confirm.kind === 'discard' ? '放弃更改' : '删除'}
+                    confirmLabel={confirm.kind === 'discard' ? t('stage.confirmDiscardTitle') : t('common.delete')}
                     onConfirm={confirmDiscard}
                     onCancel={() => setConfirm(null)}
                 />
@@ -783,8 +786,8 @@ export function StagePanel() {
                     onClose={() => setConflictPath(null)}
                     onSaved={(p) => {
                         setConflictPath(null);
-                        log(`已解决冲突：${p}`);
-                        toast.success(`已解决并暂存：${p}`);
+                        log(t('stage.resolvedConflict', {path: p}));
+                        toast.success(t('stage.resolvedAndStaged', {path: p}));
                         bumpRefresh();
                     }}
                 />
@@ -795,7 +798,7 @@ export function StagePanel() {
                     repoPath={repoPath}
                     onClose={() => setGitignoreOpen(false)}
                     onSaved={() => {
-                        log('已保存 .gitignore');
+                        log(t('stage.gitignoreSaved'));
                         bumpRefresh();
                     }}
                 />
@@ -803,9 +806,9 @@ export function StagePanel() {
 
             {undoConfirm && (
                 <ConfirmDialog
-                    title="撤销上次操作"
-                    message="确定要撤销吗？将把当前分支硬重置到 reflog 中 HEAD 的上一个位置（HEAD@{1}），未提交的更改会一并丢失。误操作 reset/revert 后可用此功能找回。"
-                    confirmLabel="撤销"
+                    title={t('stage.undoTitle')}
+                    message={t('stage.undoConfirmBody')}
+                    confirmLabel={t('stage.undoConfirmLabel')}
                     onConfirm={() => void doUndo()}
                     onCancel={() => setUndoConfirm(false)}
                 />
@@ -814,12 +817,12 @@ export function StagePanel() {
             {stashForm && (
                 <div className="modal-overlay">
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h3>贮藏当前更改</h3>
+                        <h3>{t('stage.stashFormTitle')}</h3>
                         <div className="modal-form">
-                            <label className="modal-label">贮藏名称</label>
+                            <label className="modal-label">{t('stage.stashNameLabel')}</label>
                             <input
                                 className="modal-input"
-                                placeholder="例如：登录页改到一半"
+                                placeholder={t('stage.stashNamePlaceholder')}
                                 value={stashMessage}
                                 autoFocus
                                 onChange={(e) => setStashMessage(e.target.value)}
@@ -831,13 +834,13 @@ export function StagePanel() {
                                 }}
                             />
                             <p className="modal-hint">
-                                将保存全部已暂存与未暂存的更改（未跟踪文件除外）；条目会出现在左侧分支树的"贮藏"分组中。
+                                {t('stage.stashFormHint')}
                             </p>
                         </div>
                         <div className="modal-actions">
-                            <button onClick={() => setStashForm(false)}>取消</button>
+                            <button onClick={() => setStashForm(false)}>{t('common.cancel')}</button>
                             <button className="primary-btn" onClick={() => void doStashPush()}>
-                                贮藏
+                                {t('stage.stashAction')}
                             </button>
                         </div>
                     </div>

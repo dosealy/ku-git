@@ -1,3 +1,4 @@
+import i18n from '../../i18n';
 import {Actions, DockLocation, Model} from 'flexlayout-react';
 
 interface PanelDef {
@@ -18,13 +19,13 @@ interface PanelDef {
 // layout, no borders / subLayouts), so a closed tab is always restorable
 // with a plain addTab - no model rebuilds needed.
 const PANELS: PanelDef[] = [
-    {tabId: 'tab-repos', name: '仓库', component: 'repos', homeId: 'tabset-repos', siblingHome: 'tabset-branches'},
-    {tabId: 'tab-branches', name: '分支', component: 'branches', homeId: 'tabset-branches', siblingHome: 'tabset-repos'},
-    {tabId: 'tab-worktree', name: '工作树', component: 'worktree', homeId: 'tabset-branches', siblingHome: 'tabset-repos'},
-    {tabId: 'tab-stage', name: '文件', component: 'stage', homeId: 'tabset-files', siblingHome: 'tabset-graph'},
-    {tabId: 'tab-graph', name: '提交历史', component: 'graph', homeId: 'tabset-graph', siblingHome: 'tabset-files'},
-    {tabId: 'tab-diff', name: '差异', component: 'diff', homeId: 'tabset-diff', siblingHome: 'tabset-commit-detail'},
-    {tabId: 'tab-commit-detail', name: '提交详情', component: 'commitDetail', homeId: 'tabset-commit-detail', siblingHome: 'tabset-diff'},
+    {tabId: 'tab-repos', name: 'shell.panels.repos', component: 'repos', homeId: 'tabset-repos', siblingHome: 'tabset-branches'},
+    {tabId: 'tab-branches', name: 'shell.panels.branches', component: 'branches', homeId: 'tabset-branches', siblingHome: 'tabset-repos'},
+    {tabId: 'tab-worktree', name: 'shell.panels.worktree', component: 'worktree', homeId: 'tabset-branches', siblingHome: 'tabset-repos'},
+    {tabId: 'tab-stage', name: 'shell.panels.stage', component: 'stage', homeId: 'tabset-files', siblingHome: 'tabset-graph'},
+    {tabId: 'tab-graph', name: 'shell.panels.graph', component: 'graph', homeId: 'tabset-graph', siblingHome: 'tabset-files'},
+    {tabId: 'tab-diff', name: 'shell.panels.diff', component: 'diff', homeId: 'tabset-diff', siblingHome: 'tabset-commit-detail'},
+    {tabId: 'tab-commit-detail', name: 'shell.panels.commitDetail', component: 'commitDetail', homeId: 'tabset-commit-detail', siblingHome: 'tabset-diff'},
 ];
 
 /**
@@ -56,7 +57,7 @@ export function showPanel(model: Model | null, tabId: string): Model | null {
 
     model.doAction(
         Actions.addTab(
-            {type: 'tab', id: def.tabId, name: def.name, component: def.component},
+            {type: 'tab', id: def.tabId, name: i18n.t(def.name) as string, component: def.component},
             home.getId(),
             DockLocation.CENTER,
             -1,

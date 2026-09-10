@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 
 interface Props {
     value: string;
@@ -16,6 +17,7 @@ interface Props {
 // "输入 + 补全" 体验：弹层 left:0 / right:0 锚定在包裹容器上，
 // 宽度永远与输入框一致。
 export function ComboBox({value, onChange, options, placeholder, autoFocus, emptyHint, onEnter}: Props) {
+    const {t} = useTranslation();
     const [open, setOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(0);
     const rootRef = useRef<HTMLDivElement>(null);
@@ -86,7 +88,7 @@ export function ComboBox({value, onChange, options, placeholder, autoFocus, empt
             />
             {open && (
                 <ul className="combobox-list">
-                    {filtered.length === 0 && <li className="picker-empty">{emptyHint ?? '无匹配项'}</li>}
+                    {filtered.length === 0 && <li className="picker-empty">{emptyHint ?? t('common.noMatches')}</li>}
                     {filtered.map((o, i) => (
                         <li
                             key={o}

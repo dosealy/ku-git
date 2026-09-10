@@ -2,10 +2,11 @@ package gitcli
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"kugit/internal/i18n"
 )
 
 // Worktree is one row of `git worktree list --porcelain`.
@@ -60,10 +61,10 @@ func (r *Runner) ListWorktrees(ctx context.Context, dir string) ([]Worktree, err
 // AddWorktree creates a new working tree at path checking out ref
 // (branch name or sha). `git worktree add <path> <ref>`.
 func (r *Runner) AddWorktree(ctx context.Context, dir, path, ref string) error {
-	if err := validateRefArg("路径", path); err != nil {
+	if err := validateRefArg("path", path); err != nil {
 		return err
 	}
-	if err := validateRefArg("分支/提交", ref); err != nil {
+	if err := validateRefArg("branch or commit", ref); err != nil {
 		return err
 	}
 	_, err := r.RunAsUser(ctx, dir, "worktree", "add", "--", path, ref)
@@ -72,7 +73,7 @@ func (r *Runner) AddWorktree(ctx context.Context, dir, path, ref string) error {
 
 // RemoveWorktree deletes the working tree at path (`git worktree remove`).
 func (r *Runner) RemoveWorktree(ctx context.Context, dir, path string) error {
-	if err := validateRefArg("路径", path); err != nil {
+	if err := validateRefArg("path", path); err != nil {
 		return err
 	}
 	_, err := r.RunAsUser(ctx, dir, "worktree", "remove", "--", path)
@@ -108,7 +109,7 @@ func (r *Runner) WriteGitignore(ctx context.Context, dir, content string) error 
 	}
 	root := strings.TrimSpace(string(res.Stdout))
 	if root == "" {
-		return fmt.Errorf("无法定位仓库根目录")
+		return i18n.New("git.worktree.repo_root_missing")
 	}
 	return os.WriteFile(filepath.Join(root, ".gitignore"), []byte(content), 0o644)
 }

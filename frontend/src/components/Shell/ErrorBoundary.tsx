@@ -1,4 +1,5 @@
 import {Component, type ErrorInfo, type ReactNode} from 'react';
+import i18n from '../../i18n';
 
 // 顶层错误边界：React 18 中组件渲染抛错会卸载整棵树（WebView 表现为
 // 白屏，无任何提示）。此前“点输出面板偶发白屏”就是 undefined.length
@@ -29,14 +30,14 @@ export class ErrorBoundary extends Component<Props, State> {
         if (!this.state.error) return this.props.children;
         return (
             <div id="App" className="centered error-screen">
-                <h1>界面渲染出错</h1>
+                <h1>{i18n.t('error.title')}</h1>
                 <pre className="detail">{String(this.state.error)}</pre>
                 <button
                     className="primary-btn"
                     style={{marginTop: '0.8rem'}}
                     onClick={() => window.location.reload()}
                 >
-                    重新加载
+                    {i18n.t('error.reload')}
                 </button>
             </div>
         );

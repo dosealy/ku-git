@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import type * as appstate from '../../../bindings/kugit/internal/appstate/models';
 import type * as service from '../../../bindings/kugit/internal/service/models';
 import {
@@ -20,10 +21,11 @@ import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useActivityLogStore} from '../../state/activityLogStore';
 import {toast} from '../../state/toastStore';
 import {useProgressStore} from '../../state/progressStore';
-import {addRepoWithInit, registerRepoDir} from '../../actions/repoActions';
+import {addRepoWithInit} from '../../actions/repoActions';
 import {useLayoutStore} from '../../state/layoutStore';
 import {showPanel} from '../Shell/panelActions';
 import {ContextMenu, type ContextMenuItem} from '../Shell/ContextMenu';
+import i18n from '../../i18n';
 
 // One node of the lazily-loaded folder tree under a repo (backend
 // gitcli.TreeEntry). Local interface instead of importing the generated
@@ -35,17 +37,6 @@ interface TreeEntry {
     isSubmodule: boolean;
     submoduleState: string;
 }
-
-// Tooltip text for a submodule row, keyed by the `git submodule status`
-// state prefix parsed on the backend ("" = undeclared nested repository).
-const submoduleTitle = (entry: TreeEntry): string => {
-    switch (entry.submoduleState) {
-        case 'uninit': return '子模块（未初始化 - 右键可初始化）';
-        case 'modified': return '子模块（检出提交与主仓库记录不一致）';
-        case 'conflict': return '子模块（存在合并冲突）';
-        default: return '子模块（点击作为仓库打开）';
-    }
-};
 
 interface TreeNode {
     loaded: boolean;
@@ -59,10 +50,11 @@ function aheadBehindLabel(repo: service.RepoSummary): string {
     if (repo.ahead > 0 && repo.behind > 0) return `${repo.ahead} > < ${repo.behind}`;
     if (repo.ahead > 0) return `${repo.ahead} >`;
     if (repo.behind > 0) return `< ${repo.behind}`;
-    return '已同步';
+    return i18n.t('status.synced');
 }
 
 export function RepoTreePanel() {
+    const {t} = useTranslation();
     const [groups, setGroups] = useState<appstate.Group[]>([]);
     const [repos, setRepos] = useState<service.RepoSummary[]>([]);
     const [error, setError] = useState<string | null>(null);
@@ -162,6 +154,18 @@ export function RepoTreePanel() {
         if (nextOpen) loadTreeNode(repoRoot, relPath);
     };
 
+    // 子模块行的展开/折叠：行开合状态记在父仓库命名空间
+    // （treeKey(repoRoot, 子模块相对路径)），而它的子树以子模块自己的
+    // git 根为树根加载（treeKey(abs, '')）——这样嵌套子模块、目录过滤
+    // 等行为在子模块内部原样生效。
+    const toggleSubmoduleTree = (repoRoot: string, entry: TreeEntry) => {
+        const abs = `${repoRoot}\\${entry.path.replace(/\//g, '\\')}`;
+        const key = treeKey(repoRoot, entry.path);
+        const nextOpen = !treeOpen[key];
+        setTreeOpen((o) => ({...o, [key]: nextOpen}));
+        if (nextOpen) loadTreeNode(abs, '');
+    };
+
     const onFolderClick = (repoRoot: string, entry: TreeEntry) => {
         if (entry.isSubmodule) {
             void openSubmodule(repoRoot, entry);
@@ -177,28 +181,22 @@ export function RepoTreePanel() {
         setFolderFilter(entry.path);
     };
 
-    const openSubmodule = async (repoRoot: string, entry: TreeEntry) => {
-        // 未初始化的子模块目录还不存在（也没有 .git），放行会走
-        // registerRepoDir 的“git init”确认流程——在子模块路径里 init
-        // 出一个独立空仓库是错误语义，这里拦下并指到正确的入口。
+    const openSubmodule = (repoRoot: string, entry: TreeEntry) => {
+        // 未初始化的子模块目录还不存在（也没有 .git），不能打开——
+        // 这里拦下并指到正确的入口。
         if (entry.submoduleState === 'uninit') {
-            toast.info('该子模块尚未初始化，请右键它选择“初始化子模块”');
+            toast.info(t('repotree.submoduleUninitHint'));
             return;
         }
-        // Submodule rows are entry points to nested repositories: register
-        // the working directory as its own repo (registerRepoDir resolves
-        // and validates the git root) and open it, inheriting the parent's
-        // group so the sidebar stays organized. A directory without .git
-        // offers `git init` via the shared flow.
+        // 子模块直接在父仓库的目录树下管理：后端所有操作都按路径工作，
+        // 点击即把主面板切到子模块仓库上下文，不需要注册进仓库列表。
+        // 列表里找不到时按路径合成 summary，分支/领先落后等信息由各
+        // 面板自行拉取后经 updateSummary 回填。
         const abs = `${repoRoot}\\${entry.path.replace(/\//g, '\\')}`;
-        const parent = repos.find((r) => r.path === repoRoot);
+        const parent = repos.find((r) => r.path.toLowerCase() === repoRoot.toLowerCase());
         setDirMenu(null);
         setError(null);
-        const summary = await registerRepoDir(abs, parent?.groupId ?? '');
-        if (summary) {
-            setActiveRepo(summary.path, summary);
-            refresh();
-        }
+        setActiveRepo(abs, {...repoSummaryFromPath(abs), groupId: parent?.groupId});
     };
 
     // 子模块初始化/添加会改变目录树内容（未初始化的子模块出现在磁盘上、
@@ -220,7 +218,7 @@ export function RepoTreePanel() {
         try {
             await UpdateSubmodules(repoRoot, subPaths);
             useProgressStore.getState().finish();
-            log(subPaths.length ? `子模块已更新：${subPaths.join(', ')}` : '已更新全部子模块');
+            log(subPaths.length ? t('repotree.submodulesUpdatedList', {list: subPaths.join(', ')}) : t('repotree.submodulesUpdatedAll'));
             invalidateTree(repoRoot);
         } catch (err) {
             const message = String(err);
@@ -235,7 +233,7 @@ export function RepoTreePanel() {
         setAddSubError(null);
         try {
             await AddSubmodule(addSub.repoRoot, addSubUrl.trim(), addSubPath.trim());
-            log(`已添加子模块：${addSubPath.trim() || addSubUrl.trim()}`);
+            log(t('repotree.submoduleAdded', {name: addSubPath.trim() || addSubUrl.trim()}));
             invalidateTree(addSub.repoRoot);
             setAddSub(null);
             setAddSubUrl('');
@@ -331,7 +329,7 @@ export function RepoTreePanel() {
         if (!trackingFor) return;
         try {
             const summary = await SetTrackingBranch(trackingFor, branch);
-            log(`已设置追踪分支 ${branch}`);
+            log(t('repotree.trackingBranchSet', {branch}));
             if (trackingFor === repoPath && summary) updateSummary(summary);
         } catch (err) {
             setError(String(err));
@@ -343,9 +341,9 @@ export function RepoTreePanel() {
     const copyToClipboard = async (text: string) => {
         try {
             await navigator.clipboard.writeText(text);
-            log(`已复制到剪贴板：${text}`);
+            log(t('repotree.copiedToClipboard', {text}));
         } catch (err) {
-            setError(`复制失败：${String(err)}`);
+            setError(t('repotree.copyFailed', {error: String(err)}));
         }
     };
 
@@ -355,7 +353,7 @@ export function RepoTreePanel() {
         try {
             await OpenInExplorer(dir);
         } catch (err) {
-            setError(`打开资源管理器失败：${String(err)}`);
+            setError(t('repotree.openExplorerFailed', {error: String(err)}));
         }
     };
 
@@ -430,10 +428,10 @@ export function RepoTreePanel() {
     };
 
     const repoMenuItems = (path: string): ContextMenuItem[] => [
-        {label: '在资源管理器中打开', onClick: () => openInFileManager(path)},
+        {label: t('repotree.openInExplorer'), onClick: () => openInFileManager(path)},
         {
-            label: '工作树',
-            title: '在左下"工作树"面板管理此仓库的检出目录',
+            label: t('shell.panels.worktree'),
+            title: t('repotree.worktreeMenuTitle'),
             onClick: () => {
                 // 选中该仓库并聚焦工作树面板（面板始终跟随当前激活仓库）。
                 // 用 showPanel 而不是 Actions.selectTab：工作树 tab 被用户
@@ -442,10 +440,10 @@ export function RepoTreePanel() {
                 showPanel(useLayoutStore.getState().model, 'tab-worktree');
             },
         },
-        {label: '选择追踪的远程分支…', onClick: () => openTrackingPicker(path)},
+        {label: t('repotree.pickTrackingBranch'), onClick: () => openTrackingPicker(path)},
         {
-            label: '添加子模块…',
-            title: '把另一个仓库以子模块形式加入当前仓库（写入 .gitmodules）',
+            label: t('repotree.addSubmodule'),
+            title: t('repotree.addSubmoduleTitle'),
             onClick: () => {
                 setMenuFor(null);
                 setAddSubUrl('');
@@ -455,31 +453,31 @@ export function RepoTreePanel() {
             },
         },
         {
-            label: '更新全部子模块',
-            title: 'git submodule update --init --recursive（仓库没有子模块时是空操作）',
+            label: t('repotree.updateAllSubmodules'),
+            title: t('repotree.updateAllSubmodulesTitle'),
             onClick: () => {
                 setMenuFor(null);
                 void updateSubmodules(path, []);
             },
         },
         {
-            label: '移动到分组',
+            label: t('repotree.moveToGroup'),
             submenu: [
-                {label: '无分组', onClick: () => moveRepo(path, '')},
+                {label: t('repotree.noGroup'), onClick: () => moveRepo(path, '')},
                 ...groups.map((g) => ({
                     label: g.name,
                     onClick: () => moveRepo(path, g.id),
                 })),
             ],
         },
-        {label: '从列表移除', danger: true, onClick: () => removeRepo(path)},
+        {label: t('repotree.removeFromList'), danger: true, onClick: () => removeRepo(path)},
     ];
 
     const groupMenuItems = (groupId: string): ContextMenuItem[] => {
         const g = groups.find((x) => x.id === groupId);
         return [
             {
-                label: '重命名分组',
+                label: t('repotree.renameGroup'),
                 onClick: () => {
                     setGroupMenu(null);
                     setRenamingGroup(groupId);
@@ -487,7 +485,7 @@ export function RepoTreePanel() {
                 },
             },
             {
-                label: '新建分组',
+                label: t('repotree.newGroup'),
                 onClick: () => {
                     setGroupMenu(null);
                     setNewGroupPrompt(true);
@@ -495,26 +493,26 @@ export function RepoTreePanel() {
                 },
             },
             {
-                label: '在此分组下添加仓库…',
+                label: t('repotree.addRepoToGroup'),
                 onClick: () => {
                     setGroupMenu(null);
                     void addRepo(groupId);
                 },
             },
-            {label: '删除分组', danger: true, onClick: () => removeGroup(groupId)},
+            {label: t('repotree.deleteGroup'), danger: true, onClick: () => removeGroup(groupId)},
         ];
     };
 
     const ungroupedMenuItems: ContextMenuItem[] = [
         {
-            label: '新建分组',
+            label: t('repotree.newGroup'),
             onClick: () => {
                 setUngroupedMenu(null);
                 setNewGroupPrompt(true);
                 setNewGroupName('');
             },
         },
-        {label: '添加仓库…', onClick: () => void addRepo('')},
+        {label: t('menu.repo.add'), onClick: () => void addRepo('')},
     ];
 
     const dirMenuItems = (): ContextMenuItem[] => [
@@ -525,7 +523,7 @@ export function RepoTreePanel() {
             ? [
                   {
                       label:
-                          dirMenu.entry.submoduleState === 'uninit' ? '初始化子模块' : '更新子模块',
+                          dirMenu.entry.submoduleState === 'uninit' ? t('repotree.initSubmodule') : t('repotree.updateSubmodule'),
                       title: 'git submodule update --init --recursive',
                       onClick: () => {
                           const m = dirMenu;
@@ -536,7 +534,7 @@ export function RepoTreePanel() {
               ]
             : []),
         {
-            label: '只看此目录的变更',
+            label: t('repotree.filterThisFolder'),
             disabled: dirMenu?.entry.isSubmodule,
             onClick: () => {
                 const m = dirMenu;
@@ -545,7 +543,7 @@ export function RepoTreePanel() {
             },
         },
         {
-            label: '复制相对路径',
+            label: t('repotree.copyRelativePath'),
             onClick: () => {
                 const m = dirMenu;
                 setDirMenu(null);
@@ -553,9 +551,9 @@ export function RepoTreePanel() {
             },
         },
         {
-            label: '在资源管理器中打开',
+            label: t('repotree.openInExplorer'),
             disabled: dirMenu?.entry.submoduleState === 'uninit',
-            title: dirMenu?.entry.submoduleState === 'uninit' ? '未初始化的子模块目录还不存在' : undefined,
+            title: dirMenu?.entry.submoduleState === 'uninit' ? t('repotree.uninitDirTooltip') : undefined,
             onClick: () => {
                 const m = dirMenu;
                 setDirMenu(null);
@@ -568,8 +566,8 @@ export function RepoTreePanel() {
     ];
 
     const emptyAreaMenuItems: ContextMenuItem[] = [
-        {label: '新建分组', onClick: () => {setEmptyMenu(null); setNewGroupPrompt(true); setNewGroupName('');}},
-        {label: '添加仓库…', onClick: () => void addRepo('')},
+        {label: t('repotree.newGroup'), onClick: () => {setEmptyMenu(null); setNewGroupPrompt(true); setNewGroupName('');}},
+        {label: t('menu.repo.add'), onClick: () => void addRepo('')},
     ];
 
     // Recursive row renderer for the folder tree below a repo. depth only
@@ -580,10 +578,16 @@ export function RepoTreePanel() {
         const node = treeNodes[key];
         const open = !!treeOpen[key];
         const filtering = repoPath === repoRoot && folderFilter === entry.path;
+        const abs = `${repoRoot}\\${entry.path.replace(/\//g, '\\')}`;
+        // 子模块被打开为主面板当前仓库时行高亮：它不在仓库列表里，
+        // 没有顶层的 repo-row 会亮，用这个反馈表明正在父仓库树下管理它。
+        const subActive = entry.isSubmodule && !!repoPath && repoPath.toLowerCase() === abs.toLowerCase();
+        // 子模块展开后它的子树缓存挂在它自己的根命名空间下。
+        const childNode = entry.isSubmodule ? treeNodes[treeKey(abs, '')] : undefined;
         return (
             <li key={key}>
                 <div
-                    className={`tree-row dir-row${filtering ? ' active' : ''}`}
+                    className={`tree-row dir-row${filtering || subActive ? ' active' : ''}`}
                     onClick={() => onFolderClick(repoRoot, entry)}
                     onContextMenu={(e) => {
                         // stopPropagation: the panel-body handler would
@@ -594,40 +598,52 @@ export function RepoTreePanel() {
                         setDirMenu({x: e.clientX, y: e.clientY, repoRoot, entry});
                     }}
                 >
-                    {entry.isSubmodule ? (
-                        <span
-                            className={`folder-icon submodule-icon${entry.submoduleState === 'uninit' ? ' submodule-icon--uninit' : ''}`}
-                            title={submoduleTitle(entry)}
-                        >
-                            ◧
-                        </span>
-                    ) : (
-                        <span
-                            className="folder-icon"
-                            title="展开 / 折叠"
-                            onClick={(e) => {
-                                e.stopPropagation();
+                    <span
+                        className="folder-icon"
+                        title={t('repotree.expandCollapse')}
+                        onClick={(e) => {
+                            // 未初始化的子模块目录还不存在，不拦截：
+                            // 放行给行点击去提示初始化入口。
+                            if (entry.isSubmodule && entry.submoduleState === 'uninit') return;
+                            e.stopPropagation();
+                            if (entry.isSubmodule) {
+                                toggleSubmoduleTree(repoRoot, entry);
+                            } else {
                                 toggleTree(repoRoot, entry.path);
-                            }}
-                        >
-                            {open ? '▾' : '▸'}
-                        </span>
-                    )}
+                            }
+                        }}
+                    >
+                        {open ? '▾' : '▸'}
+                    </span>
                     <span className="tree-row-main">
                         <span className="dir-name">{entry.name}</span>
-                        {entry.submoduleState === 'uninit' && <span className="submodule-state">未初始化</span>}
+                        {entry.isSubmodule && (
+                            <span className="submodule-tag" title={t('repotree.submoduleTagTitle')}>
+                                {t('repotree.submoduleTag')}
+                            </span>
+                        )}
+                        {entry.submoduleState === 'uninit' && <span className="submodule-state">{t('repotree.submoduleUninit')}</span>}
                         {entry.submoduleState === 'conflict' && (
-                            <span className="submodule-state submodule-state--danger">冲突</span>
+                            <span className="submodule-state submodule-state--danger">{t('repotree.submoduleConflict')}</span>
                         )}
                     </span>
                 </div>
                 {open && !entry.isSubmodule && (
                     <ul className="tree-children tree-children--indent">
-                        {node?.loading && <li className="tree-row empty">加载中…</li>}
+                        {node?.loading && <li className="tree-row empty">{t('common.loading')}</li>}
                         {node?.loaded && node.children.length === 0 && (
-                            <li className="tree-row empty">（无子目录）</li>
+                            <li className="tree-row empty">{t('repotree.noSubfolders')}</li>
                         )}
                         {node?.children.map((child) => renderEntryRow(repoRoot, child))}
+                    </ul>
+                )}
+                {open && entry.isSubmodule && (
+                    <ul className="tree-children tree-children--indent">
+                        {childNode?.loading && <li className="tree-row empty">{t('common.loading')}</li>}
+                        {childNode?.loaded && childNode.children.length === 0 && (
+                            <li className="tree-row empty">{t('repotree.noSubfolders')}</li>
+                        )}
+                        {childNode?.children.map((child) => renderEntryRow(abs, child))}
                     </ul>
                 )}
             </li>
@@ -654,7 +670,7 @@ export function RepoTreePanel() {
                 >
                     <span
                         className="folder-icon"
-                        title="展开文件夹"
+                        title={t('repotree.expandFolder')}
                         onClick={(e) => {
                             e.stopPropagation();
                             toggleTree(repo.path, '');
@@ -666,19 +682,19 @@ export function RepoTreePanel() {
                         <span className="repo-name">{repo.name}</span>
                         {repo.error ? (
                             <span className="repo-error" title={repo.error}>
-                                不可用
+                                {t('repotree.unavailable')}
                             </span>
                         ) : repo.upstream ? (
-                            <span className="ahead-behind-badge" title={`追踪 ${repo.upstream}`}>
+                            <span className="ahead-behind-badge" title={t('repotree.trackingUpstream', {branch: repo.upstream})}>
                                 {aheadBehindLabel(repo)}
                             </span>
                         ) : (
-                            <span className="no-upstream">未追踪</span>
+                            <span className="no-upstream">{t('repotree.untracked')}</span>
                         )}
                     </span>
                     <button
                         className="tree-menu-btn"
-                        title="更多"
+                        title={t('common.more')}
                         onClick={(e) => {
                             e.stopPropagation();
                             const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -690,9 +706,9 @@ export function RepoTreePanel() {
                 </div>
                 {open && (
                     <ul className="tree-children tree-children--indent">
-                        {node?.loading && <li className="tree-row empty">加载中…</li>}
+                        {node?.loading && <li className="tree-row empty">{t('common.loading')}</li>}
                         {node?.loaded && node.children.length === 0 && (
-                            <li className="tree-row empty">（无子目录）</li>
+                            <li className="tree-row empty">{t('repotree.noSubfolders')}</li>
                         )}
                         {node?.children.map((entry) => renderEntryRow(repo.path, entry))}
                     </ul>
@@ -712,7 +728,7 @@ export function RepoTreePanel() {
             {newGroupPrompt && (
                 <div className="modal-overlay">
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h3>新建分组</h3>
+                        <h3>{t('repotree.newGroup')}</h3>
                         <input
                             autoFocus
                             value={newGroupName}
@@ -721,11 +737,11 @@ export function RepoTreePanel() {
                                 if (e.key === 'Enter') void createGroup();
                                 if (e.key === 'Escape') {setNewGroupPrompt(false); setNewGroupName('');}
                             }}
-                            placeholder="分组名称"
+                            placeholder={t('repotree.groupNamePlaceholder')}
                         />
                         <div className="modal-actions">
-                            <button onClick={() => {setNewGroupPrompt(false); setNewGroupName('');}}>取消</button>
-                            <button className="primary" onClick={() => void createGroup()}>确定</button>
+                            <button onClick={() => {setNewGroupPrompt(false); setNewGroupName('');}}>{t('common.cancel')}</button>
+                            <button className="primary-btn" onClick={() => void createGroup()}>{t('common.ok')}</button>
                         </div>
                     </div>
                 </div>
@@ -734,35 +750,39 @@ export function RepoTreePanel() {
             {addSub && (
                 <div className="modal-overlay">
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h3>添加子模块</h3>
-                        <input
-                            autoFocus
-                            value={addSubUrl}
-                            onChange={(e) => setAddSubUrl(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') void submitAddSubmodule();
-                                if (e.key === 'Escape') setAddSub(null);
-                            }}
-                            placeholder="子模块仓库地址（https / ssh）"
-                        />
-                        <input
-                            value={addSubPath}
-                            onChange={(e) => setAddSubPath(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') void submitAddSubmodule();
-                                if (e.key === 'Escape') setAddSub(null);
-                            }}
-                            placeholder="检出路径（可选，留空按地址命名，如 libs/foo）"
-                        />
-                        {addSubError && <pre className="detail">{addSubError}</pre>}
+                        <h3>{t('repotree.addSubmoduleDialogTitle')}</h3>
+                        <div className="modal-form">
+                            <label className="modal-label">{t('repotree.submoduleUrlLabel')}</label>
+                            <input
+                                autoFocus
+                                value={addSubUrl}
+                                onChange={(e) => setAddSubUrl(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') void submitAddSubmodule();
+                                    if (e.key === 'Escape') setAddSub(null);
+                                }}
+                                placeholder={t('repotree.submoduleUrlPlaceholder')}
+                            />
+                            <label className="modal-label">{t('repotree.submodulePathLabel')}</label>
+                            <input
+                                value={addSubPath}
+                                onChange={(e) => setAddSubPath(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') void submitAddSubmodule();
+                                    if (e.key === 'Escape') setAddSub(null);
+                                }}
+                                placeholder={t('repotree.submodulePathPlaceholder')}
+                            />
+                            {addSubError && <pre className="detail">{addSubError}</pre>}
+                        </div>
                         <div className="modal-actions">
-                            <button onClick={() => setAddSub(null)}>取消</button>
+                            <button onClick={() => setAddSub(null)}>{t('common.cancel')}</button>
                             <button
-                                className="primary"
+                                className="primary-btn"
                                 disabled={addSubBusy || !addSubUrl.trim()}
                                 onClick={() => void submitAddSubmodule()}
                             >
-                                {addSubBusy ? '添加中…' : '确定'}
+                                {addSubBusy ? t('repotree.adding') : t('common.ok')}
                             </button>
                         </div>
                     </div>
@@ -823,7 +843,7 @@ export function RepoTreePanel() {
                         {!isCollapsed && (
                             <ul className="tree-children tree-children--indent">
                                 {reposInGroup(g.id).map(renderRepoRow)}
-                                {reposInGroup(g.id).length === 0 && <li className="tree-row empty">（空 - 拖动仓库到此分组）</li>}
+                                {reposInGroup(g.id).length === 0 && <li className="tree-row empty">{t('repotree.emptyGroup')}</li>}
                             </ul>
                         )}
                     </div>
@@ -847,13 +867,13 @@ export function RepoTreePanel() {
                         onClick={() => setUngroupedCollapsed((v) => !v)}
                     >
                         <span className="folder-icon">{ungroupedCollapsed ? '▸' : '▾'}</span>
-                        <span className="tree-row-main">无分组</span>
+                        <span className="tree-row-main">{t('repotree.noGroup')}</span>
                         <span className="group-count">{ungroupedRepos.length}</span>
                     </div>
                     {!ungroupedCollapsed && (
                         <ul className="tree-children tree-children--indent">
                             {ungroupedRepos.map(renderRepoRow)}
-                            {repos.length === 0 && <li className="tree-row empty">还没有仓库，点击右上角 + 添加</li>}
+                            {repos.length === 0 && <li className="tree-row empty">{t('repotree.emptyRepoList')}</li>}
                         </ul>
                     )}
                 </div>
@@ -903,10 +923,10 @@ export function RepoTreePanel() {
             {trackingFor && (
                 <div className="modal-overlay">
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h3>选择追踪的远程分支</h3>
-                        {trackingLoading && <p>加载中…</p>}
+                        <h3>{t('repotree.pickTrackingBranchTitle')}</h3>
+                        {trackingLoading && <p>{t('common.loading')}</p>}
                         {!trackingLoading && trackingBranches.length === 0 && (
-                            <p>未找到远程分支（请先在命令行执行 git fetch）</p>
+                            <p>{t('repotree.noRemoteBranches')}</p>
                         )}
                         <ul className="tracking-branch-list">
                             {trackingBranches.map((b) => (
@@ -915,7 +935,7 @@ export function RepoTreePanel() {
                                 </li>
                             ))}
                         </ul>
-                        <button onClick={() => setTrackingFor(null)}>取消</button>
+                        <button onClick={() => setTrackingFor(null)}>{t('common.cancel')}</button>
                     </div>
                 </div>
             )}

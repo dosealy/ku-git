@@ -3,11 +3,14 @@ package gitcli
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"kugit/internal/i18n"
 )
 
 // CredentialEntry is one stored credential, keyed by host (protocol
@@ -66,7 +69,7 @@ func loadCredentials() (credentialStore, error) {
 	}
 	var store credentialStore
 	if err := json.Unmarshal(data, &store); err != nil {
-		return credentialStore{}, fmt.Errorf("凭据存储损坏: %w", err)
+		return credentialStore{}, i18n.Newf("git.credential.store_corrupted", err, "")
 	}
 	return store, nil
 }
@@ -108,7 +111,7 @@ func entryMatches(e CredentialEntry, protocol, host string) bool {
 // host, replacing any existing entry for the same host+username.
 func SaveCredential(protocol, host, username, password string) error {
 	if host == "" {
-		return fmt.Errorf("host 不能为空")
+		return i18n.New("git.credential.host_empty")
 	}
 	// The git credential helper protocol is line-based ("key=value\n").
 	// A newline or NUL in any field would let a stored value inject
@@ -118,12 +121,12 @@ func SaveCredential(protocol, host, username, password string) error {
 		{"protocol", protocol}, {"host", host}, {"username", username}, {"password", password},
 	} {
 		if strings.ContainsAny(f.v, "\x00\n\r") {
-			return fmt.Errorf("凭据字段 %s 包含非法控制字符", f.name)
+			return i18n.Newf("git.credential.field_invalid_chars", errors.New(f.name), "")
 		}
 	}
 	enc, err := encryptSecret(password)
 	if err != nil {
-		return fmt.Errorf("加密失败: %w", err)
+		return i18n.Newf("git.credential.encrypt_failed", err, "")
 	}
 	store, err := loadCredentials()
 	if err != nil {
@@ -155,7 +158,7 @@ func LookupCredential(protocol, host string) (username, password string, ok bool
 		if entryMatches(e, protocol, host) {
 			plain, derr := decryptSecret(e.Password)
 			if derr != nil {
-				return "", "", false, fmt.Errorf("解密失败: %w", derr)
+				return "", "", false, i18n.Newf("git.credential.decrypt_failed", derr, "")
 			}
 			return e.Username, plain, true, nil
 		}
@@ -256,7 +259,7 @@ func RunCredentialHelper(op string) error {
 			// SaveCredential rejected control chars) smuggling extra
 			// protocol lines back to git.
 			if strings.ContainsAny(username, "\x00\n\r") || strings.ContainsAny(password, "\x00\n\r") {
-				return fmt.Errorf("存储的凭据包含非法控制字符，已拒绝")
+				return fmt.Errorf("stored credential contains invalid control characters; rejected")
 			}
 			fmt.Printf("username=%s\n", username)
 			fmt.Printf("password=%s\n", password)
@@ -279,6 +282,6 @@ func RunCredentialHelper(op string) error {
 		_, err := DeleteCredential(protocol, host)
 		return err
 	default:
-		return fmt.Errorf("未知的凭据助手操作: %s", op)
+		return fmt.Errorf("unknown credential helper operation: %s", op)
 	}
 }

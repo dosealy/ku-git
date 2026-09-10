@@ -1,4 +1,5 @@
 import {Component, type ReactNode} from 'react';
+import i18n from '../../i18n';
 
 interface Props {
     children: ReactNode;
@@ -44,7 +45,7 @@ export class PanelErrorBoundary extends Component<Props, State> {
                             marginBottom: '0.4rem',
                         }}
                     >
-                        {this.props.label ?? '面板'} 渲染失败
+                        {this.props.label ?? i18n.t('panelerror.fallbackLabel')} {i18n.t('panelerror.renderFailed')}
                     </div>
                     <pre
                         className="detail"

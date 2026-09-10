@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {ComboBox} from './ComboBox';
 
 interface Props {
@@ -24,6 +25,7 @@ export function PushToRemoteDialog({
     onConfirm,
     onCancel,
 }: Props) {
+    const {t} = useTranslation();
     const [remote, setRemote] = useState<string>(() => {
         if (defaultRemoteBranch) {
             const slash = defaultRemoteBranch.indexOf('/');
@@ -68,36 +70,36 @@ export function PushToRemoteDialog({
     return (
         <div className="modal-overlay">
             <div className="modal" onClick={(e) => e.stopPropagation()}>
-                <h3>推送 {localBranch} 到远程</h3>
+                <h3>{t('push.title', {branch: localBranch})}</h3>
                 <div className="modal-form">
-                    <label className="modal-label">远程仓库</label>
+                    <label className="modal-label">{t('push.remoteLabel')}</label>
                     <ComboBox
                         autoFocus
                         value={remote}
                         onChange={setRemote}
                         options={remotes}
-                        placeholder={remotes.length > 0 ? '如 origin' : '请先在"远程"分组里添加远程仓库'}
-                        emptyHint="无远程仓库"
+                        placeholder={remotes.length > 0 ? t('dialog.addRemote.namePlaceholder') : t('push.noRemotesPlaceholder')}
+                        emptyHint={t('push.noRemotes')}
                         onEnter={canConfirm ? confirm : undefined}
                     />
 
-                    <label className="modal-label">远程分支名</label>
+                    <label className="modal-label">{t('push.branchLabel')}</label>
                     <ComboBox
                         value={remoteBranch}
                         onChange={setRemoteBranch}
                         options={candidateBranches}
-                        placeholder="留空则与本地同名（git push <remote> <branch>）"
-                        emptyHint="输入新分支名（不存在会创建）"
+                        placeholder={t('push.branchPlaceholder')}
+                        emptyHint={t('push.branchEmptyHint')}
                         onEnter={canConfirm ? confirm : undefined}
                     />
                     <p className="modal-hint">
-                        不存在的分支名会作为新分支创建；下拉列出该远程已有的分支。
+                        {t('push.branchHint')}
                     </p>
                 </div>
                 <div className="modal-actions">
-                    <button onClick={onCancel}>取消</button>
+                    <button onClick={onCancel}>{t('common.cancel')}</button>
                     <button className="primary-btn" disabled={!canConfirm} onClick={confirm}>
-                        推送
+                        {t('toolbar.pushVerb')}
                     </button>
                 </div>
             </div>

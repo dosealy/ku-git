@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {useVirtualizer} from '@tanstack/react-virtual';
 import {Actions} from 'flexlayout-react';
 import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
@@ -17,6 +18,7 @@ import {
     ResetToCommit,
     RevertCommit,
 } from '../../../bindings/kugit/internal/service/reposervice';
+import i18n from '../../i18n';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useActivityLogStore} from '../../state/activityLogStore';
 import {useCommitGraphStore} from '../../state/commitGraphStore';
@@ -63,7 +65,7 @@ function kindOrder(kind: string): number {
 
 function formatDate(iso: string): string {
     try {
-        return new Date(iso).toLocaleString('zh-CN', {
+        return new Date(iso).toLocaleString(i18n.language, {
             year: 'numeric',
             month: '2-digit',
             day: '2-digit',
@@ -76,6 +78,7 @@ function formatDate(iso: string): string {
 }
 
 export function CommitGraphView() {
+    const {t} = useTranslation();
     const repoPath = useActiveRepoStore((s) => s.repoPath);
     const updateSummary = useActiveRepoStore((s) => s.updateSummary);
     const refreshToken = useActiveRepoStore((s) => s.refreshToken);
@@ -188,7 +191,7 @@ export function CommitGraphView() {
         try {
             const summary = await Checkout(repoPath, sha);
             if (summary) updateSummary(summary);
-            log(`已检出 ${sha.slice(0, 7)}`);
+            log(t('graph.log.checkedOut', {sha: sha.slice(0, 7)}));
             bumpRefresh();
         } catch (err) {
             setError(String(err));
@@ -203,7 +206,7 @@ export function CommitGraphView() {
         const {sha, name, message} = tagForm;
         try {
             await CreateTag(repoPath, name.trim(), sha, message.trim());
-            log(`已在 ${sha.slice(0, 7)} 创建标签 ${name.trim()}`);
+            log(t('graph.log.tagCreated', {sha: sha.slice(0, 7), name: name.trim()}));
             setTagForm(null);
             bumpRefresh();
         } catch (err) {
@@ -215,7 +218,7 @@ export function CommitGraphView() {
         if (!repoPath) return;
         try {
             await PushTag(repoPath, remote, tag);
-            log(`已将标签 ${tag} 推送到 ${remote}`);
+            log(t('graph.log.tagPushed', {tag, remote}));
             setPushTagForm(null);
         } catch (err) {
             setError(String(err));
@@ -227,7 +230,7 @@ export function CommitGraphView() {
         if (!repoPath) return;
         try {
             await RevertCommit(repoPath, sha);
-            log(`已还原提交 ${sha.slice(0, 7)}（生成新的撤销提交）`);
+            log(t('graph.log.reverted', {sha: sha.slice(0, 7)}));
             bumpRefresh();
         } catch (err) {
             setError(String(err));
@@ -239,7 +242,7 @@ export function CommitGraphView() {
         if (!repoPath) return;
         try {
             await CherryPick(repoPath, sha);
-            log(`已拣选提交 ${sha.slice(0, 7)} 到当前分支`);
+            log(t('graph.log.cherryPicked', {sha: sha.slice(0, 7)}));
             bumpRefresh();
         } catch (err) {
             setError(String(err));
@@ -252,7 +255,7 @@ export function CommitGraphView() {
         try {
             const summary = await ResetToCommit(repoPath, sha, mode);
             if (summary) updateSummary(summary);
-            log(`已${resetModeLabel(mode)}重置当前分支到 ${sha.slice(0, 7)}`);
+            log(t('graph.log.resetDone', {mode: resetModeLabel(mode), sha: sha.slice(0, 7)}));
             setResetForm(null);
             bumpRefresh();
         } catch (err) {
@@ -263,9 +266,9 @@ export function CommitGraphView() {
     const copyText = async (text: string, what: string) => {
         try {
             await navigator.clipboard.writeText(text);
-            log(`已复制${what}`);
+            log(t('graph.log.copied', {what}));
         } catch (err) {
-            setError(`复制失败：${String(err)}`);
+            setError(t('graph.log.copyFailed', {error: String(err)}));
         }
     };
 
@@ -577,7 +580,7 @@ export function CommitGraphView() {
     }, [virtualItems, visibleRows, canvasWidth, viewportHeight, scrollOffset]);
 
     if (!repoPath) {
-        return <div className="panel empty-hint">请先在左侧"仓库"面板选择一个仓库</div>;
+        return <div className="panel empty-hint">{t('graph.empty.noRepo')}</div>;
     }
     if (error) {
         return (
@@ -587,10 +590,10 @@ export function CommitGraphView() {
         );
     }
     if (loading && rows.length === 0) {
-        return <div className="panel empty-hint">加载中…</div>;
+        return <div className="panel empty-hint">{t('common.loading')}</div>;
     }
     if (rows.length === 0) {
-        return <div className="panel empty-hint">没有提交记录</div>;
+        return <div className="panel empty-hint">{t('graph.empty.noCommits')}</div>;
     }
     if (visibleRows.length === 0) {
         return (
@@ -598,24 +601,24 @@ export function CommitGraphView() {
                 <div className="commit-graph-filter-bar">
                     <input
                         className="commit-graph-filter-input"
-                        placeholder="搜索提交（主题 / 作者 / SHA）"
+                        placeholder={t('graph.filter.placeholder')}
                         value={filterText}
                         onChange={(e) => setFilterText(e.target.value)}
                     />
-                    <label className="commit-graph-filter-mode" title="只按作者匹配">
+                    <label className="commit-graph-filter-mode" title={t('graph.filter.authorOnlyTitle')}>
                         <input
                             type="checkbox"
                             checked={filterByAuthor}
                             onChange={(e) => setFilterByAuthor(e.target.checked)}
                         />
-                        仅作者
+                        {t('graph.filter.authorOnly')}
                     </label>
                     <button className="commit-graph-filter-clear" onClick={() => setFilterText('')}>
-                        清除
+                        {t('graph.filter.clear')}
                     </button>
                 </div>
                 <div className="panel empty-hint">
-                    没有匹配「{filterText.trim()}」的提交（仅搜索已加载部分，可下拉加载更多历史）
+                    {t('graph.filter.noMatch', {query: filterText.trim()})}
                 </div>
             </div>
         );
@@ -626,21 +629,21 @@ export function CommitGraphView() {
             <div className="commit-graph-filter-bar">
                 <input
                     className="commit-graph-filter-input"
-                    placeholder="搜索提交（主题 / 作者 / SHA）"
+                    placeholder={t('graph.filter.placeholder')}
                     value={filterText}
                     onChange={(e) => setFilterText(e.target.value)}
                 />
-                <label className="commit-graph-filter-mode" title="只按作者匹配">
+                <label className="commit-graph-filter-mode" title={t('graph.filter.authorOnlyTitle')}>
                     <input
                         type="checkbox"
                         checked={filterByAuthor}
                         onChange={(e) => setFilterByAuthor(e.target.checked)}
                     />
-                    仅作者
+                    {t('graph.filter.authorOnly')}
                 </label>
                 {filterText.trim() && (
                     <button className="commit-graph-filter-clear" onClick={() => setFilterText('')}>
-                        清除
+                        {t('graph.filter.clear')}
                     </button>
                 )}
             </div>
@@ -666,8 +669,8 @@ export function CommitGraphView() {
                                 }}
                             >
                                 {isCompareBase && (
-                                    <span className="commit-compare-base-chip" title="比较基准：右键另一个提交与之比较">
-                                        ⇄ 基准
+                                    <span className="commit-compare-base-chip" title={t('graph.compare.baseChipTitle')}>
+                                        {t('graph.compare.baseChip')}
                                     </span>
                                 )}
                                 {[...(decorationsBySHA.get(row.sha) ?? [])]
@@ -675,7 +678,7 @@ export function CommitGraphView() {
                                     .map((d, i) => {
                                         if (d.kind === 'tag') {
                                             return (
-                                                <span key={`t${i}`} className="commit-tag" title={`标签 ${d.name}`}>
+                                                <span key={`t${i}`} className="commit-tag" title={t('graph.ref.tagTitle', {name: d.name})}>
                                                     {d.name}
                                                 </span>
                                             );
@@ -684,7 +687,11 @@ export function CommitGraphView() {
                                             <span
                                                 key={`t${i}`}
                                                 className={`commit-ref ${d.kind === 'local' ? 'commit-ref-local' : 'commit-ref-remote'}`}
-                                                title={d.kind === 'local' ? `分支 ${d.name}` : `远程分支 ${d.name}`}
+                                                title={
+                                                    d.kind === 'local'
+                                                        ? t('graph.ref.branchTitle', {name: d.name})
+                                                        : t('graph.ref.remoteBranchTitle', {name: d.name})
+                                                }
                                             >
                                                 {d.name}
                                             </span>
@@ -732,25 +739,25 @@ export function CommitGraphView() {
                         onCopySHA: () => {
                             const sha = rowMenu.sha;
                             setRowMenu(null);
-                            void copyText(sha, '提交 ID');
+                            void copyText(sha, t('graph.copy.commitId'));
                         },
                         onCopySubject: () => {
                             const subject = commitCache.get(rowMenu.sha)?.subject;
                             setRowMenu(null);
-                            if (subject) void copyText(subject, '提交信息');
+                            if (subject) void copyText(subject, t('graph.copy.commitSubject'));
                         },
                         onCompare: () => {
                             const sha = rowMenu.sha;
                             setRowMenu(null);
                             if (!compareBase) {
                                 setCompareBase(sha);
-                                log(`已设比较基准 ${sha.slice(0, 7)}，右键另一提交开始比较`);
+                                log(t('graph.log.compareBaseSet', {sha: sha.slice(0, 7)}));
                             } else if (compareBase === sha) {
                                 setCompareBase(null);
                             } else {
                                 setCompareSelection({sha1: compareBase, sha2: sha});
                                 setCompareBase(null);
-                                log(`比较 ${compareBase.slice(0, 7)} 与 ${sha.slice(0, 7)}`);
+                                log(t('graph.log.comparing', {sha1: compareBase.slice(0, 7), sha2: sha.slice(0, 7)}));
                                 // 差异面板可能被收起/切走，比较结果落在那里，
                                 // 主动选中差异 tab 确保用户能看到。
                                 useLayoutStore.getState().model?.doAction(Actions.selectTab('tab-diff'));
@@ -763,9 +770,9 @@ export function CommitGraphView() {
 
             {revertConfirm && (
                 <ConfirmDialog
-                    title="还原提交"
-                    message={`确定要还原 ${revertConfirm.sha.slice(0, 7)} 吗？将创建一个新提交来撤销该提交的全部更改，原有历史不会被改写。`}
-                    confirmLabel="还原"
+                    title={t('graph.revert.title')}
+                    message={t('graph.revert.message', {sha: revertConfirm.sha.slice(0, 7)})}
+                    confirmLabel={t('graph.revert.confirm')}
                     onConfirm={() => {
                         const sha = revertConfirm.sha;
                         setRevertConfirm(null);
@@ -777,9 +784,9 @@ export function CommitGraphView() {
 
             {cherryPickConfirm && (
                 <ConfirmDialog
-                    title="拣选提交"
-                    message={`确定要把 ${cherryPickConfirm.sha.slice(0, 7)} 拣选（cherry-pick）到当前分支顶部吗？将生成一个内容相同的新提交。`}
-                    confirmLabel="拣选"
+                    title={t('graph.cherryPick.title')}
+                    message={t('graph.cherryPick.message', {sha: cherryPickConfirm.sha.slice(0, 7)})}
+                    confirmLabel={t('graph.cherryPick.confirm')}
                     onConfirm={() => {
                         const sha = cherryPickConfirm.sha;
                         setCherryPickConfirm(null);
@@ -807,7 +814,7 @@ export function CommitGraphView() {
                             await CreateBranch(repoPath, branchName, sha);
                             const summary = await Checkout(repoPath, branchName);
                             if (summary) updateSummary(summary);
-                            log(`已创建分支 ${branchName} 并从 ${sha.slice(0, 7)} 检出`);
+                            log(t('graph.log.branchCreatedAndCheckedOut', {name: branchName, sha: sha.slice(0, 7)}));
                             bumpRefresh();
                         } catch (err) {
                             setError(String(err));
@@ -819,35 +826,35 @@ export function CommitGraphView() {
             {resetForm && (
                 <div className="modal-overlay">
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h3>重置当前分支到 {resetForm.sha.slice(0, 7)}</h3>
+                        <h3>{t('graph.reset.title', {sha: resetForm.sha.slice(0, 7)})}</h3>
                         <div className="modal-form">
                             <button
                                 className="primary-btn"
                                 onClick={() => void resetTo(resetForm.sha, 'soft')}
                             >
-                                软重置（soft）
+                                {t('graph.reset.soft')}
                             </button>
                             <p className="modal-hint">
-                                仅移动分支指针，改动全部保留在暂存区
+                                {t('graph.reset.softHint')}
                             </p>
                             <button onClick={() => void resetTo(resetForm.sha, 'mixed')}>
-                                混合重置（mixed）
+                                {t('graph.reset.mixed')}
                             </button>
                             <p className="modal-hint">
-                                移动分支指针并取消暂存，改动保留在工作区
+                                {t('graph.reset.mixedHint')}
                             </p>
                             <button
                                 onClick={() => void resetTo(resetForm.sha, 'hard')}
                                 style={{color: 'var(--error, #c0392b)'}}
                             >
-                                硬重置（hard）
+                                {t('graph.reset.hard')}
                             </button>
                             <p className="modal-hint">
-                                丢弃该提交之后的全部提交与未提交更改，不可恢复！
+                                {t('graph.reset.hardHint')}
                             </p>
                         </div>
                         <div className="modal-actions">
-                            <button onClick={() => setResetForm(null)}>取消</button>
+                            <button onClick={() => setResetForm(null)}>{t('common.cancel')}</button>
                         </div>
                     </div>
                 </div>
@@ -856,33 +863,33 @@ export function CommitGraphView() {
             {tagForm && (
                 <div className="modal-overlay">
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h3>在 {tagForm.sha.slice(0, 7)} 打标签</h3>
+                        <h3>{t('graph.tag.title', {sha: tagForm.sha.slice(0, 7)})}</h3>
                         <div className="modal-form">
-                            <label className="modal-label">标签名</label>
+                            <label className="modal-label">{t('graph.tag.name')}</label>
                             <input
                                 autoFocus
                                 value={tagForm.name}
                                 onChange={(e) => setTagForm({...tagForm, name: e.target.value})}
                                 onKeyDown={(e) => e.key === 'Enter' && tagForm.name.trim() && submitTag()}
-                                placeholder="如 v1.0.0"
+                                placeholder={t('graph.tag.namePlaceholder')}
                             />
-                            <label className="modal-label">说明（留空则为轻量标签）</label>
+                            <label className="modal-label">{t('graph.tag.message')}</label>
                             <textarea
                                 value={tagForm.message}
                                 onChange={(e) => setTagForm({...tagForm, message: e.target.value})}
                                 onKeyDown={(e) => e.key === 'Enter' && e.ctrlKey && submitTag()}
-                                placeholder="可选：含说明的标签（annotated）"
+                                placeholder={t('graph.tag.messagePlaceholder')}
                                 rows={3}
                             />
                         </div>
                         <div className="modal-actions">
-                            <button onClick={() => setTagForm(null)}>取消</button>
+                            <button onClick={() => setTagForm(null)}>{t('common.cancel')}</button>
                             <button
                                 className="primary-btn"
                                 onClick={submitTag}
                                 disabled={!tagForm.name.trim()}
                             >
-                                创建
+                                {t('common.create')}
                             </button>
                         </div>
                     </div>
@@ -891,7 +898,7 @@ export function CommitGraphView() {
 
             {pushTagForm && (
                 <RemoteBranchPicker
-                    title={`将标签 ${pushTagForm.tag} 推送到…`}
+                    title={t('graph.pushTag.title', {tag: pushTagForm.tag})}
                     options={remotes.map((r) => r.name)}
                     onPick={(remote) => pushTagTo(remote, pushTagForm.tag)}
                     onCancel={() => setPushTagForm(null)}
@@ -921,31 +928,31 @@ function buildRowMenuItems(
     let compareItem: ContextMenuItem;
     if (!compareBase) {
         compareItem = {
-            label: '设为比较基准',
-            title: '之后再右键另一个提交即可与之比较',
+            label: i18n.t('graph.menu.setCompareBase'),
+            title: i18n.t('graph.menu.setCompareBaseTitle'),
             onClick: actions.onCompare,
         };
     } else if (compareBase === sha) {
-        compareItem = {label: '清除比较基准', onClick: actions.onCompare};
+        compareItem = {label: i18n.t('graph.menu.clearCompareBase'), onClick: actions.onCompare};
     } else {
         compareItem = {
-            label: `与 ${compareBase.slice(0, 7)} 比较…`,
-            title: '在差异面板中比较这两个提交',
+            label: i18n.t('graph.menu.compareWith', {sha: compareBase.slice(0, 7)}),
+            title: i18n.t('graph.menu.compareWithTitle'),
             onClick: actions.onCompare,
         };
     }
     return [
-        {label: '检出此版本', onClick: actions.onCheckout},
-        {label: '还原此提交…', onClick: actions.onRevert, title: '创建一个新提交撤销该提交的更改'},
-        {label: '拣选此提交…', onClick: actions.onCherryPick, title: '把该提交作为新提交摘到当前分支'},
-        {label: '重置当前分支到此处…', onClick: actions.onReset, title: '移动分支指针（soft/mixed/hard 可选）'},
-        {label: '打标签…', onClick: actions.onCreateTag},
+        {label: i18n.t('graph.menu.checkout'), onClick: actions.onCheckout},
+        {label: i18n.t('graph.menu.revert'), onClick: actions.onRevert, title: i18n.t('graph.menu.revertTitle')},
+        {label: i18n.t('graph.menu.cherryPick'), onClick: actions.onCherryPick, title: i18n.t('graph.menu.cherryPickTitle')},
+        {label: i18n.t('graph.menu.reset'), onClick: actions.onReset, title: i18n.t('graph.menu.resetTitle')},
+        {label: i18n.t('graph.menu.createTag'), onClick: actions.onCreateTag},
         compareItem,
-        {label: '复制提交 ID', onClick: actions.onCopySHA},
+        {label: i18n.t('graph.menu.copySHA'), onClick: actions.onCopySHA},
         {
-            label: '复制提交信息',
+            label: i18n.t('graph.menu.copySubject'),
             disabled: !subject,
-            title: subject ? undefined : '提交信息尚未加载',
+            title: subject ? undefined : i18n.t('graph.menu.subjectNotLoaded'),
             onClick: actions.onCopySubject,
         },
     ];
@@ -954,10 +961,10 @@ function buildRowMenuItems(
 function resetModeLabel(mode: 'soft' | 'mixed' | 'hard'): string {
     switch (mode) {
         case 'soft':
-            return '软';
+            return i18n.t('graph.reset.modeSoft');
         case 'hard':
-            return '硬';
+            return i18n.t('graph.reset.modeHard');
         default:
-            return '混合';
+            return i18n.t('graph.reset.modeMixed');
     }
 }

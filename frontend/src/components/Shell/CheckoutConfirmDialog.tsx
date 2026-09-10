@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {useTranslation} from 'react-i18next';
 
 interface Props {
     sha: string;
@@ -12,6 +13,7 @@ interface Props {
 // 在此状态下的提交不属于任何分支，切换分支后可能丢失。
 // �推荐"创建新分支再检出"，也允许用户直接检出。
 export function CheckoutConfirmDialog({sha, subject, onClose, onDetached, onCreateBranch}: Props) {
+    const {t} = useTranslation();
     const [branchName, setBranchName] = useState('');
     const shortSha = sha.slice(0, 7);
 
@@ -25,35 +27,34 @@ export function CheckoutConfirmDialog({sha, subject, onClose, onDetached, onCrea
     return (
         <div className="modal-overlay">
             <div className="modal" onClick={(e) => e.stopPropagation()}>
-                <h3>检出 {shortSha}</h3>
+                <h3>{t('checkout.title', {sha: shortSha})}</h3>
                 {subject && <p className="modal-hint">{subject}</p>}
                 <p className="modal-hint">
-                    直接检出此提交将进入<strong>分离 HEAD</strong>状态——
-                    在此状态下的新提交不属于任何分支，切换分支后可能丢失。
+                    {t('checkout.detachedPrefix')}<strong>{t('checkout.detachedHead')}</strong>{t('checkout.detachedSuffix')}
                 </p>
                 <div className="modal-form">
-                    <label className="modal-label">从此提交创建新分支并检出</label>
+                    <label className="modal-label">{t('checkout.createBranchLabel')}</label>
                     <div style={{display: 'flex', gap: '0.5rem'}}>
                         <input
                             autoFocus
                             value={branchName}
                             onChange={(e) => setBranchName(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && canCreate && submitCreate()}
-                            placeholder="例如：fix-bug-xxx"
+                            placeholder={t('checkout.branchPlaceholder')}
                         />
                         <button
                             className="primary-btn"
                             disabled={!canCreate}
                             onClick={submitCreate}
                         >
-                            创建并检出
+                            {t('checkout.createAndCheckout')}
                         </button>
                     </div>
                 </div>
                 <div className="modal-actions">
-                    <button onClick={onClose}>取消</button>
+                    <button onClick={onClose}>{t('common.cancel')}</button>
                     <button onClick={() => { onClose(); onDetached(); }}>
-                        直接检出（分离 HEAD）
+                        {t('checkout.detachedButton')}
                     </button>
                 </div>
             </div>

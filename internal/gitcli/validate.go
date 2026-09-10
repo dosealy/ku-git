@@ -1,9 +1,11 @@
 package gitcli
 
 import (
-	"fmt"
+	"errors"
 	"regexp"
 	"strings"
+
+	"kugit/internal/i18n"
 )
 
 // This file centralises input validation for values that reach `git` as
@@ -31,13 +33,13 @@ import (
 // user-facing noun used in the error message (e.g. "分支名", "标签名").
 func validateRefArg(kind, v string) error {
 	if v == "" {
-		return fmt.Errorf("%s不能为空", kind)
+		return i18n.Newf("git.validate.ref_empty", errors.New(kind), "")
 	}
 	if strings.HasPrefix(v, "-") {
-		return fmt.Errorf("%s不能以 '-' 开头", kind)
+		return i18n.Newf("git.validate.ref_option", errors.New(kind), "")
 	}
 	if strings.ContainsAny(v, "\x00\n\r") {
-		return fmt.Errorf("%s包含非法控制字符", kind)
+		return i18n.Newf("git.validate.ref_chars", errors.New(kind), "")
 	}
 	return nil
 }
@@ -79,25 +81,25 @@ var allowedURLSchemes = map[string]bool{
 func validateRemoteURL(u string) error {
 	u = strings.TrimSpace(u)
 	if u == "" {
-		return fmt.Errorf("仓库地址不能为空")
+		return i18n.New("git.validate.url_empty")
 	}
 	if strings.HasPrefix(u, "-") {
-		return fmt.Errorf("仓库地址不能以 '-' 开头")
+		return i18n.New("git.validate.url_option")
 	}
 	if strings.ContainsAny(u, "\x00\n\r\t") {
-		return fmt.Errorf("仓库地址包含非法控制字符")
+		return i18n.New("git.validate.url_chars")
 	}
 	if i := strings.Index(u, "://"); i > 0 {
 		scheme := strings.ToLower(u[:i])
 		if !allowedURLSchemes[scheme] {
-			return fmt.Errorf("不支持的地址协议 %q（仅支持 http/https/ssh/git/ftp）", scheme)
+			return i18n.Newf("git.validate.url_scheme", errors.New(scheme), "")
 		}
 		return nil
 	}
 	// No "://": the only safe non-URL forms are local paths and scp-like
 	// SSH shorthand. "transport::address" has "::" and no "://" — reject.
 	if strings.Contains(u, "::") {
-		return fmt.Errorf("不支持的远程助手传输语法（ext::/fd:: 等）")
+		return i18n.New("git.validate.url_transport")
 	}
 	if winAbsPathRE.MatchString(u) || strings.HasPrefix(u, "/") || strings.HasPrefix(u, `\\`) {
 		return nil // absolute local path / UNC
@@ -108,5 +110,5 @@ func validateRemoteURL(u string) error {
 	if !strings.Contains(u, ":") {
 		return nil // bare relative path, no scheme ambiguity
 	}
-	return fmt.Errorf("无法识别的仓库地址格式：%s", u)
+	return i18n.Newf("git.validate.url_format", errors.New(u), "")
 }

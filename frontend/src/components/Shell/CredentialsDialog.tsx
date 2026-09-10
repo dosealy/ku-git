@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {
     DeleteCredential,
     GenerateSSHKey,
@@ -19,6 +20,7 @@ import {toast} from '../../state/toastStore';
 // - SSH 密钥：列出 ~/.ssh/*.pub，可生成 ed25519 新密钥、一键复制公钥
 //   （粘贴到 GitHub/GitLab 的 SSH Keys 页）。
 export function CredentialsDialog({onClose}: {onClose: () => void}) {
+    const {t} = useTranslation();
     const log = useActivityLogStore((s) => s.log);
     const [tab, setTab] = useState<'creds' | 'ssh'>('creds');
     const [creds, setCreds] = useState<gitcli.CredentialInfo[] | null>(null);
@@ -53,7 +55,7 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
         setError(null);
         try {
             await SaveCredential('https', host.trim(), username.trim(), password);
-            log(`已保存 ${host.trim()} 的凭据`);
+            log(t('credentials.savedLog', {host: host.trim()}));
             setHost('');
             setUsername('');
             setPassword('');
@@ -70,7 +72,7 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
         setError(null);
         try {
             await DeleteCredential(info.protocol ?? 'https', info.host);
-            log(`已删除 ${info.host} 的凭据`);
+            log(t('credentials.deletedLog', {host: info.host}));
             reload();
         } catch (err) {
             setError(String(err));
@@ -83,7 +85,7 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
         try {
             const pub = await ReadSSHPublicKey(name);
             await navigator.clipboard.writeText(pub);
-            toast.success(`已复制公钥 ${name}，粘贴到服务器的 SSH Keys 设置页即可`);
+            toast.success(t('credentials.copiedPubKey', {name}));
         } catch (err) {
             toast.error(String(err));
         }
@@ -95,8 +97,8 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
         try {
             const pub = await GenerateSSHKey(keyName.trim(), keyComment.trim(), keyPass);
             await navigator.clipboard.writeText(pub).catch(() => undefined);
-            toast.success('已生成密钥并复制公钥到剪贴板');
-            log(`已生成 SSH 密钥 ${keyName.trim() || 'id_ed25519_kugit'}`);
+            toast.success(t('credentials.generatedToast'));
+            log(t('credentials.generatedLog', {name: keyName.trim() || 'id_ed25519_kugit'}));
             setKeyName('');
             setKeyComment('');
             setKeyPass('');
@@ -112,17 +114,17 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
         <div className="modal-overlay">
             <div className="modal credentials-modal" onClick={(e) => e.stopPropagation()}>
                 <div className="modal-head">
-                    <h3>凭据与 SSH 密钥</h3>
-                    <button className="modal-close" disabled={busy} title="关闭" onClick={onClose}>
+                    <h3>{t('credentials.title')}</h3>
+                    <button className="modal-close" disabled={busy} title={t('common.close')} onClick={onClose}>
                         ×
                     </button>
                 </div>
                 <div className="modal-tabs">
                     <button className={tab === 'creds' ? 'active' : ''} onClick={() => setTab('creds')}>
-                        HTTPS 凭据
+                        {t('credentials.tabCreds')}
                     </button>
                     <button className={tab === 'ssh' ? 'active' : ''} onClick={() => setTab('ssh')}>
-                        SSH 密钥
+                        {t('credentials.tabSsh')}
                     </button>
                 </div>
                 <div className="modal-form credentials-form">
@@ -131,12 +133,12 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
                     {tab === 'creds' ? (
                         <>
                             <p className="modal-hint">
-                                密码本地加密存储，git 认证时自动使用；clone 等操作认证失败弹框里保存的凭据也出现在这里。
+                                {t('credentials.credsHint')}
                             </p>
                             {creds === null ? (
-                                <p className="modal-hint">加载中…</p>
+                                <p className="modal-hint">{t('common.loading')}</p>
                             ) : creds.length === 0 ? (
-                                <p className="modal-hint">暂无已存凭据。认证失败时会自动弹出输入框，也可在下方手动添加。</p>
+                                <p className="modal-hint">{t('credentials.noCreds')}</p>
                             ) : (
                                 <ul className="credentials-list">
                                     {creds.map((c) => (
@@ -145,21 +147,21 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
                                             <span className="cred-user">{c.username}</span>
                                             <button
                                                 disabled={busy}
-                                                title="删除此凭据（git 认证失败时也会自动清除失效凭据）"
+                                                title={t('credentials.deleteCredTitle')}
                                                 onClick={() => void removeCred(c)}
                                             >
-                                                删除
+                                                {t('common.delete')}
                                             </button>
                                         </li>
                                     ))}
                                 </ul>
                             )}
                             <div className="credentials-add-form">
-                                <input placeholder="主机（如 gitlab.com）" value={host} onChange={(e) => setHost(e.target.value)} />
-                                <input placeholder="用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
+                                <input placeholder={t('credentials.hostPlaceholder')} value={host} onChange={(e) => setHost(e.target.value)} />
+                                <input placeholder={t('auth.username')} value={username} onChange={(e) => setUsername(e.target.value)} />
                                 <input
                                     type="password"
-                                    placeholder="密码 / PAT"
+                                    placeholder={t('credentials.passwordPlaceholder')}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     onKeyDown={(e) => e.key === 'Enter' && void saveCred()}
@@ -169,17 +171,17 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
                                     disabled={busy || !host.trim() || !username.trim() || !password}
                                     onClick={() => void saveCred()}
                                 >
-                                    添加 / 覆盖
+                                    {t('credentials.addOrUpdate')}
                                 </button>
                             </div>
                         </>
                     ) : (
                         <>
-                            <p className="modal-hint">位于 ~/.ssh，用于 git@ 远程。</p>
+                            <p className="modal-hint">{t('credentials.sshHint')}</p>
                             {keys === null ? (
-                                <p className="modal-hint">加载中…</p>
+                                <p className="modal-hint">{t('common.loading')}</p>
                             ) : keys.length === 0 ? (
-                                <p className="modal-hint">未发现 SSH 密钥，可在下方生成。</p>
+                                <p className="modal-hint">{t('credentials.noKeys')}</p>
                             ) : (
                                 <ul className="credentials-list">
                                     {keys.map((k) => (
@@ -189,19 +191,19 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
                                                 {k.type}
                                                 {k.comment ? ` · ${k.comment}` : ''}
                                             </span>
-                                            <button disabled={busy} title="复制公钥到剪贴板" onClick={() => void copyKey(k.name)}>
-                                                复制公钥
+                                            <button disabled={busy} title={t('credentials.copyPubKeyTitle')} onClick={() => void copyKey(k.name)}>
+                                                {t('credentials.copyPubKey')}
                                             </button>
                                         </li>
                                     ))}
                                 </ul>
                             )}
                             <div className="credentials-add-form">
-                                <input placeholder="名称（默认 id_ed25519_kugit）" value={keyName} onChange={(e) => setKeyName(e.target.value)} />
-                                <input placeholder="备注（通常填邮箱）" value={keyComment} onChange={(e) => setKeyComment(e.target.value)} />
+                                <input placeholder={t('credentials.keyNamePlaceholder')} value={keyName} onChange={(e) => setKeyName(e.target.value)} />
+                                <input placeholder={t('credentials.keyCommentPlaceholder')} value={keyComment} onChange={(e) => setKeyComment(e.target.value)} />
                                 <input
                                     type="password"
-                                    placeholder="口令（可空）"
+                                    placeholder={t('credentials.passphrasePlaceholder')}
                                     value={keyPass}
                                     onChange={(e) => setKeyPass(e.target.value)}
                                 />
@@ -210,11 +212,11 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
                                     disabled={busy || (!keyName.trim() && !!keys?.some((k) => k.name === 'id_ed25519_kugit'))}
                                     onClick={() => void generate()}
                                 >
-                                    生成 ed25519 密钥
+                                    {t('credentials.generateKey')}
                                 </button>
                             </div>
                             <p className="modal-hint">
-                                生成后公钥会自动复制到剪贴板；把 SSH 远程地址写成 git@host:group/repo.git 即可使用新密钥。
+                                {t('credentials.sshUsageHint')}
                             </p>
                         </>
                     )}
@@ -222,7 +224,7 @@ export function CredentialsDialog({onClose}: {onClose: () => void}) {
                 <div className="modal-actions">
                     <div className="modal-actions-spacer" />
                     <button disabled={busy} onClick={onClose}>
-                        关闭
+                        {t('common.close')}
                     </button>
                 </div>
             </div>

@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 
 interface Props {
     title: string;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function RemoteBranchPicker({title, options, onPick, onCancel}: Props) {
+    const {t} = useTranslation();
     const [filter, setFilter] = useState('');
 
     useEffect(() => {
@@ -27,12 +29,12 @@ export function RemoteBranchPicker({title, options, onPick, onCancel}: Props) {
                 <input
                     autoFocus
                     className="modal-filter"
-                    placeholder="筛选…"
+                    placeholder={t('common.filterPlaceholder')}
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
                 />
                 <ul className="picker-list">
-                    {filtered.length === 0 && <li className="picker-empty">无匹配项</li>}
+                    {filtered.length === 0 && <li className="picker-empty">{t('common.noMatches')}</li>}
                     {filtered.map((o) => (
                         <li
                             key={o}
@@ -45,7 +47,7 @@ export function RemoteBranchPicker({title, options, onPick, onCancel}: Props) {
                     ))}
                 </ul>
                 <div className="modal-actions">
-                    <button onClick={onCancel}>取消</button>
+                    <button onClick={onCancel}>{t('common.cancel')}</button>
                 </div>
             </div>
         </div>

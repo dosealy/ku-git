@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {useOutputStore, type OutputEntry} from '../../state/outputStore';
 
 interface Props {
@@ -16,9 +17,10 @@ function timeLabel(ts: number): string {
 }
 
 function Entry({entry}: {entry: OutputEntry}) {
+    const {t} = useTranslation();
     const [expanded, setExpanded] = useState(false);
     const hasDetail = entry.stdout.length > 0 || entry.stderr.length > 0 || entry.error.length > 0;
-    const short = entry.error || (entry.stderr ? entry.stderr.split('\n').slice(-1)[0] : '') || entry.stdout.split('\n')[0] || '(无输出)';
+    const short = entry.error || (entry.stderr ? entry.stderr.split('\n').slice(-1)[0] : '') || entry.stdout.split('\n')[0] || t('output.noOutput');
     return (
         <div className={`output-entry ${entry.ok ? 'ok' : 'error'}`}>
             <div className="output-entry-head" onClick={() => hasDetail && setExpanded((v) => !v)}>
@@ -57,6 +59,7 @@ function Entry({entry}: {entry: OutputEntry}) {
 }
 
 export function OutputDrawer({onClose}: Props) {
+    const {t} = useTranslation();
     const entries = useOutputStore((s) => s.entries);
     const clear = useOutputStore((s) => s.clear);
     const [filter, setFilter] = useState<Filter>('all');
@@ -76,10 +79,10 @@ export function OutputDrawer({onClose}: Props) {
     }, [filtered.length, autoScroll]);
 
     return (
-        <div className="output-drawer" role="region" aria-label="命令输出">
+        <div className="output-drawer" role="region" aria-label={t('output.commandOutput')}>
             <div className="output-drawer-head">
                 <div className="output-drawer-title">
-                    输出 ({entries.length})
+                    {t('output.title', {count: entries.length})}
                 </div>
                 <div className="output-drawer-actions">
                     <div className="output-filter">
@@ -87,19 +90,19 @@ export function OutputDrawer({onClose}: Props) {
                             className={filter === 'all' ? 'active' : ''}
                             onClick={() => setFilter('all')}
                         >
-                            全部
+                            {t('output.all')}
                         </button>
                         <button
                             className={filter === 'errors' ? 'active' : ''}
                             onClick={() => setFilter('errors')}
                         >
-                            错误
+                            {t('output.errors')}
                         </button>
                         <button
                             className={filter === 'success' ? 'active' : ''}
                             onClick={() => setFilter('success')}
                         >
-                            成功
+                            {t('output.success')}
                         </button>
                     </div>
                     <label className="output-toggle">
@@ -108,17 +111,17 @@ export function OutputDrawer({onClose}: Props) {
                             checked={autoScroll}
                             onChange={(e) => setAutoScroll(e.target.checked)}
                         />
-                        自动滚动
+                        {t('output.autoScroll')}
                     </label>
                     <button onClick={clear} disabled={entries.length === 0}>
-                        清空
+                        {t('output.clear')}
                     </button>
-                    <button onClick={onClose}>关闭</button>
+                    <button onClick={onClose}>{t('common.close')}</button>
                 </div>
             </div>
             <div className="output-drawer-body" ref={listRef}>
                 {filtered.length === 0 ? (
-                    <div className="output-empty">暂无输出</div>
+                    <div className="output-empty">{t('output.empty')}</div>
                 ) : (
                     filtered.map((e) => <Entry key={e.id} entry={e} />)
                 )}

@@ -2,11 +2,12 @@
 # build/publish.ps1 — one-shot release publisher for KuGit.
 #
 # Usage:
-#   pwsh build/publish.ps1 -Version 0.1.0 [-Notes "fix: ..."] [-Mandatory] [-DataDir ./data]
+#   pwsh build/publish.ps1 -Version 0.1.0 [-Notes "fix: ..."] [-Mandatory] [-SkipDirtyCheck]
 #
 # What it does (in order):
-#   1. Pre-flight checks (clean tree, wails installed, version semver).
-#   2. wails build windows/amd64 with -ldflags injecting the version.
+#   1. Pre-flight checks (clean tree unless -SkipDirtyCheck, toolchain, semver).
+#   2. wails3 task windows:package — go build with -ldflags version injection,
+#      then makensis packaging of the NSIS installer.
 #   3. Compute sha256 of the produced installer.
 #   4. Copy the file into $DataDir/uploads/ using the canonical name
 #      KuGit-setup-{ver}-windows-amd64.exe.
@@ -31,6 +32,9 @@ param(
 
     [Parameter(Mandatory = $false)]
     [switch]$Mandatory,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$SkipDirtyCheck,
 
     [Parameter(Mandatory = $false)]
     [string]$DataDir = "./cmd/server/data",
@@ -58,15 +62,17 @@ if ($Version -notmatch '^\d+\.\d+\.\d+(-[A-Za-z0-9.]+)?$') {
 if (-not $UploadsDir) { $UploadsDir = Join-Path $DataDir "uploads" }
 
 $gitStatus = git status --porcelain
-if ($gitStatus) {
+if ($gitStatus -and -not $SkipDirtyCheck) {
     Write-Warning "Working tree is dirty; uncommitted changes will be included in the build:"
     $gitStatus | ForEach-Object { Write-Warning "  $_" }
     $resp = Read-Host "Continue anyway? (y/N)"
     if ($resp -ne "y") { throw "aborted by user" }
 }
 
-if (-not (Get-Command wails -ErrorAction SilentlyContinue)) {
-    throw "wails CLI not found in PATH. Install with: go install github.com/wailsapp/wails/v2/cmd/wails@latest"
+foreach ($tool in @("wails3", "go", "makensis")) {
+    if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
+        throw "'$tool' not found in PATH but is required by 'wails3 task windows:package'"
+    }
 }
 
 # -----------------------------------------------------------------------------
@@ -75,16 +81,16 @@ if (-not (Get-Command wails -ErrorAction SilentlyContinue)) {
 
 Write-Host "==> Building KuGit's Windows installer (version $Version)..." -ForegroundColor Cyan
 
-$ldflags = "-s -w -X main.version=$Version"
-wails build -platform windows/amd64 -ldflags $ldflags -clean
-if ($LASTEXITCODE -ne 0) { throw "wails build failed" }
+# wails3 (v3 task runner) builds the binary with the version injected via
+# -X main.version (see build/windows/Taskfile.yml) and packages the NSIS
+# installer. The updater applies updates by running that installer with /S,
+# so the installer — not the raw exe — is the artifact we publish.
+wails3 task windows:package VERSION=$Version ARCH=amd64
+if ($LASTEXITCODE -ne 0) { throw "wails3 task windows:package failed" }
 
-$builtExe = "build/bin/KuGit-setup.exe"
+$builtExe = "bin/KuGit-amd64-installer.exe"
 if (-not (Test-Path $builtExe)) {
-    # Some wails versions emit KuGit.exe instead of KuGit-setup.exe.
-    $alt = "build/bin/KuGit.exe"
-    if (Test-Path $alt) { $builtExe = $alt }
-    else { throw "build output not found at $builtExe (or $alt)" }
+    throw "NSIS installer not found at $builtExe (expected output of windows:package)"
 }
 
 # -----------------------------------------------------------------------------
@@ -138,7 +144,7 @@ if (-not (Test-Path $ReleasesPath)) {
 }
 
 $releases = Get-Content $ReleasesPath -Raw | ConvertFrom-Json
-if (-not $releases.stable) { $releases | Add-Member -NotePropertyName stable -NotePropertyValue @() }
+if (-not ($releases.PSObject.Properties.Name -contains "stable")) { $releases | Add-Member -NotePropertyName stable -NotePropertyValue @() }
 
 # Refuse to overwrite an existing version.
 if ($releases.stable | Where-Object { $_.version -eq $Version }) {
@@ -185,5 +191,5 @@ if ($env:PUBLISH_RSYNC_TARGET) {
 
 Write-Host ""
 Write-Host "Release $Version published locally. Tests:" -ForegroundColor Green
-Write-Host "  curl 'http://127.0.0.1:8080/updates/latest?os=windows&arch=amd64'" -ForegroundColor Gray
-Write-Host "  curl -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:8080/updates/download/$Version?os=windows&arch=amd64'" -ForegroundColor Gray
+Write-Host "  curl 'https://kugit.sealy.club/updates/latest?os=windows&arch=amd64'" -ForegroundColor Gray
+Write-Host "  curl -o /dev/null -w '%{http_code}\n' 'https://kugit.sealy.club/updates/download/$Version?os=windows&arch=amd64'" -ForegroundColor Gray

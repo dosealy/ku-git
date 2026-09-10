@@ -1,7 +1,9 @@
 import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
 import type * as service from '../../../bindings/kugit/internal/service/models';
 import {DiffFileBetween, ListCompareFiles} from '../../../bindings/kugit/internal/service/reposervice';
+import i18n from '../../i18n';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {DiffView} from './DiffView';
 
@@ -12,14 +14,15 @@ interface Props {
 
 // git diff --name-status 的状态字母 → 中文说明（截断/复制等复合状态保留原文）。
 function statusLabel(status: string): string {
-    if (status.startsWith('A')) return '新增';
-    if (status.startsWith('D')) return '删除';
-    if (status.startsWith('M')) return '修改';
-    if (status.startsWith('R')) return '重命名';
+    if (status.startsWith('A')) return i18n.t('diff.status.added');
+    if (status.startsWith('D')) return i18n.t('diff.status.deleted');
+    if (status.startsWith('M')) return i18n.t('diff.status.modified');
+    if (status.startsWith('R')) return i18n.t('diff.status.renamed');
     return status;
 }
 
 export function CompareView({sha1, sha2}: Props) {
+    const {t} = useTranslation();
     const repoPath = useActiveRepoStore((s) => s.repoPath);
     const setCompareSelection = useActiveRepoStore((s) => s.setCompareSelection);
     const [entries, setEntries] = useState<service.CompareEntry[] | null>(null);
@@ -59,16 +62,16 @@ export function CompareView({sha1, sha2}: Props) {
         <div className="compare-view">
             <div className="compare-banner">
                 <span className="compare-banner-text">
-                    比较 <code>{sha1.slice(0, 7)}</code>…<code>{sha2.slice(0, 7)}</code>
-                    {entries ? `（${entries.length} 个文件）` : ''}
+                    {t('diff.compare.comparing')} <code>{sha1.slice(0, 7)}</code>…<code>{sha2.slice(0, 7)}</code>
+                    {entries ? t('diff.compare.fileCount', {count: entries.length}) : ''}
                 </span>
-                <button className="compare-exit" title="退出比较，回到普通差异视图" onClick={() => setCompareSelection(null)}>
-                    退出比较
+                <button className="compare-exit" title={t('diff.compare.exitTitle')} onClick={() => setCompareSelection(null)}>
+                    {t('diff.compare.exit')}
                 </button>
             </div>
             {error && <div className="diff-banner">{error}</div>}
-            {filesLoading && <div className="compare-files">加载中…</div>}
-            {entries && entries.length === 0 && <div className="diff-banner">这两个提交之间没有文件差异</div>}
+            {filesLoading && <div className="compare-files">{t('common.loading')}</div>}
+            {entries && entries.length === 0 && <div className="diff-banner">{t('diff.compare.noDifferences')}</div>}
             {entries && entries.length > 0 && (
                 <div className="compare-files">
                     {entries.map((e) => (

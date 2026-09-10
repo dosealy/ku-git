@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"kugit/internal/i18n"
 )
 
 // mergetoolTimeout 独立于 defaultTimeout：合并工具以 --wait 语义运行，
@@ -48,7 +50,7 @@ func (r *Runner) OpenMergeTool(ctx context.Context, dir string) (string, error) 
 	res, err := r.Run(ctx, dir, "config", "--get", "merge.tool")
 	if err == nil {
 		if tool := strings.TrimSpace(string(res.Stdout)); tool != "" {
-			summary = fmt.Sprintf("已运行 git 配置的合并工具（%s）", tool)
+			summary = fmt.Sprintf("Ran the merge tool from git config (%s)", tool)
 		}
 	} else {
 		var ge *GitError
@@ -60,15 +62,12 @@ func (r *Runner) OpenMergeTool(ctx context.Context, dir string) (string, error) 
 	if summary == "" {
 		label, tool, path, ok := detectMergeTool()
 		if !ok {
-			return "", fmt.Errorf(
-				"未配置 merge.tool，且未在本机找到常见图形合并工具。请任选其一：\n"+
-					"1. 安装 VS Code / WinMerge / KDiff3 / TortoiseGit 等工具后重试；\n"+
-					"2. 或自行配置：git config --global merge.tool <工具> 与 mergetool.<工具>.path <路径>")
+			return "", i18n.New("git.mergetool.no_tool")
 		}
 		config = append(config,
 			"-c", "merge.tool="+tool,
 			"-c", "mergetool."+tool+".path="+path)
-		summary = fmt.Sprintf("已用 %s 处理冲突（可在 git 配置 merge.tool 改用其他工具）", label)
+		summary = fmt.Sprintf("Resolved conflicts with %s (switch tools via git config merge.tool)", label)
 	}
 
 	// keepBackup 未配置（退出码 1）时注入 false；用户显式配置过就尊重其选择。
@@ -89,7 +88,7 @@ func (r *Runner) OpenMergeTool(ctx context.Context, dir string) (string, error) 
 		return "", err
 	}
 	if strings.Contains(string(res.Stdout), "No files need merging") {
-		return "没有待解决的冲突", nil
+		return "No conflicts to resolve", nil
 	}
 	return summary, nil
 }
@@ -197,7 +196,7 @@ func (r *Runner) SetMergeToolConfig(ctx context.Context, dir, tool, path string)
 	path = strings.TrimSpace(path)
 	if tool == "" {
 		if path != "" {
-			return fmt.Errorf("自定义路径需要先填写工具名")
+			return i18n.New("git.mergetool.path_requires_tool")
 		}
 		// --unset 在键本来就不存在时退出码为 5——那正是目标状态。
 		if _, err := r.Run(ctx, dir, "config", "--global", "--unset", "merge.tool"); err != nil {
@@ -209,10 +208,10 @@ func (r *Runner) SetMergeToolConfig(ctx context.Context, dir, tool, path string)
 		return nil
 	}
 	if !mergeToolNameRE.MatchString(tool) {
-		return fmt.Errorf("工具名 %q 含不支持的字符（仅限字母、数字与 . _ -）", tool)
+		return i18n.Newf("git.mergetool.tool_invalid_chars", errors.New(tool), "")
 	}
 	if strings.ContainsAny(path, "\r\n\x00") {
-		return fmt.Errorf("工具路径不能包含换行等控制字符")
+		return i18n.New("git.mergetool.path_invalid_chars")
 	}
 	if _, err := r.Run(ctx, dir, "config", "--global", "merge.tool", tool); err != nil {
 		return err

@@ -42,6 +42,14 @@ build/darwin/icons.icns
 # `wails3 generate syso` — see build/windows/Taskfile.yml).
 /wails_windows_amd64.syso
 
+# Legacy wails v2-style generated bindings (the v3 toolchain emits to
+# frontend/bindings, which IS tracked; nothing imports from wailsjs/).
+frontend/wailsjs/
+
+# Task-runner cache: md5 of package.json used to decide whether
+# `npm install` must rerun. Machine-local, regenerated on demand.
+frontend/package.json.md5
+
 
 # Release signing --------------------------------------------------------------
 # The Ed25519 private key used by build/publish.ps1 to sign installers.

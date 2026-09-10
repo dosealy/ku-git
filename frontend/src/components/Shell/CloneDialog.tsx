@@ -1,4 +1,5 @@
 import {useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {CloneRepository, ListCloneBranches, PickDirectory} from '../../../bindings/kugit/internal/service/reposervice';
 import {useProgressStore} from '../../state/progressStore';
 import {useActivityLogStore} from '../../state/activityLogStore';
@@ -45,9 +46,10 @@ function deriveName(url: string): string {
     return name;
 }
 
-const STEPS = ['仓库地址', '选择分支', '目标位置'];
+const STEPS = ['clone.stepUrl', 'clone.stepBranch', 'clone.stepDest'];
 
 export function CloneDialog({onClose}: {onClose: () => void}) {
+    const {t} = useTranslation();
     const [step, setStep] = useState(0);
     const [url, setUrl] = useState('');
     // Prefilled from the last clone's destination; updated on browse-pick
@@ -111,7 +113,7 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
 
     const pickDir = async () => {
         try {
-            const chosen = await PickDirectory('选择克隆到的父目录');
+            const chosen = await PickDirectory(t('clone.pickParentDirTitle'));
             if (chosen) {
                 setDir(chosen);
                 saveLastCloneDir(chosen);
@@ -136,11 +138,11 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
                 recursive,
                 '',
             );
-            if (summary) log(`已克隆仓库 ${summary.name}`);
+            if (summary) log(t('clone.clonedLog', {name: summary.name}));
             onClose();
         } catch (err) {
             setError(String(err));
-            log(`克隆失败：${String(err)}`);
+            log(t('log.opFailed', {op: t('clone.clone'), error: String(err)}));
         } finally {
             setRunning(false);
         }
@@ -161,11 +163,11 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
         <div className="modal-overlay">
             <div className="modal clone-wizard">
                 <div className="modal-head">
-                    <h3>克隆仓库</h3>
+                    <h3>{t('clone.title')}</h3>
                     <button
                         className="modal-close"
                         disabled={running}
-                        title={running ? '克隆进行中，请等待完成' : '关闭'}
+                        title={running ? t('clone.closeWhileRunning') : t('common.close')}
                         onClick={onClose}
                     >
                         ×
@@ -176,7 +178,7 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
                     {STEPS.map((s, i) => (
                         <li key={s} className={i === step ? 'current' : i < step ? 'done' : ''}>
                             {i < step ? '✓ ' : ''}
-                            {s}
+                            {t(s)}
                         </li>
                     ))}
                 </ol>
@@ -184,7 +186,7 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
                 {step === 0 && (
                     <div className="wizard-pane">
                         <label className="form-label">
-                            仓库 URL
+                            {t('clone.url')}
                             <input
                                 autoFocus
                                 value={url}
@@ -193,20 +195,20 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
                                 onKeyDown={(e) => e.key === 'Enter' && nextFromStep1()}
                             />
                         </label>
-                        <p className="form-hint">支持 https / ssh / 本地路径。下一步会先读取远程分支列表。</p>
+                        <p className="form-hint">{t('clone.urlHint')}</p>
                     </div>
                 )}
 
                 {step === 1 && (
                     <div className="wizard-pane">
                         <p className="wizard-url" title={url}>{url}</p>
-                        {loadingBranches && <p className="wizard-loading">正在读取远程分支…</p>}
+                        {loadingBranches && <p className="wizard-loading">{t('clone.loadingBranches')}</p>}
                         {branchError && !loadingBranches && (
                             <div className="wizard-error">
                                 <pre className="detail">{branchError}</pre>
                                 <div className="wizard-error-actions">
-                                    <button onClick={() => loadBranches(url.trim())}>重试</button>
-                                    <button onClick={nextFromStep2}>跳过，克隆所有分支</button>
+                                    <button onClick={() => loadBranches(url.trim())}>{t('common.retry')}</button>
+                                    <button onClick={nextFromStep2}>{t('clone.skipAndCloneAll')}</button>
                                 </div>
                             </div>
                         )}
@@ -218,7 +220,7 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
                                         autoFocus
                                         value={branchFilter}
                                         onChange={(e) => setBranchFilter(e.target.value)}
-                                        placeholder={`过滤 ${branches.length} 个分支…`}
+                                        placeholder={t('clone.filterBranches', {count: branches.length})}
                                     />
                                 )}
                                 <ul className="branch-picker">
@@ -226,8 +228,8 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
                                         className={branch === '' ? 'selected' : ''}
                                         onClick={() => setBranch('')}
                                     >
-                                        <span className="branch-name">所有分支</span>
-                                        <span className="branch-note">完整历史，克隆后可切换任意分支</span>
+                                        <span className="branch-name">{t('clone.allBranches')}</span>
+                                        <span className="branch-note">{t('clone.allBranchesNote')}</span>
                                     </li>
                                     {shownBranches.map((b) => (
                                         <li
@@ -236,16 +238,16 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
                                             onClick={() => setBranch(b)}
                                         >
                                             <span className="branch-name">{b}</span>
-                                            {b === defaultBranch && <span className="branch-note">默认</span>}
+                                            {b === defaultBranch && <span className="branch-note">{t('clone.default')}</span>}
                                         </li>
                                     ))}
                                     {branches.length === 0 && (
-                                        <li className="branch-empty">远程没有分支（空仓库？），将按默认方式克隆</li>
+                                        <li className="branch-empty">{t('clone.noRemoteBranches')}</li>
                                     )}
                                 </ul>
                                 {branch && (
                                     <p className="form-hint">
-                                        只克隆 {branch}（--single-branch），之后仍可 fetch 其他分支。
+                                        {t('clone.singleBranchHint', {branch})}
                                     </p>
                                 )}
                             </>
@@ -256,7 +258,7 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
                 {step === 2 && (
                     <div className="wizard-pane">
                         <label className="form-label">
-                            目标父目录
+                            {t('clone.parentDir')}
                             <div className="modal-row">
                                 <input
                                     autoFocus
@@ -266,22 +268,21 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
                                     placeholder="D:\repos"
                                 />
                                 <button disabled={running} onClick={() => void pickDir()}>
-                                    浏览…
+                                    {t('clone.browse')}
                                 </button>
                             </div>
                         </label>
                         <label className="form-label">
-                            文件夹名称（留空 = 按 URL 自动命名）
+                            {t('clone.folderName')}
                             <input
                                 value={name}
                                 disabled={running}
                                 onChange={(e) => setName(e.target.value)}
-                                placeholder={deriveName(url) || '按 URL 自动命名'}
+                                placeholder={deriveName(url) || t('clone.autoName')}
                             />
                         </label>
                         <p className="form-hint">
-                            将克隆到 {dir ? `${dir}\\` : '…'}
-                            {name.trim() || deriveName(url) || '<自动命名>'}
+                            {t('clone.destPreview', {dir: dir ? `${dir}\\` : '…', name: name.trim() || deriveName(url) || t('clone.autoNameFallback')})}
                         </p>
 
                         <label className="form-check">
@@ -291,7 +292,7 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
                                 disabled={running}
                                 onChange={(e) => setRecursive(e.target.checked)}
                             />
-                            递归克隆子模块
+                            {t('clone.recursive')}
                         </label>
                         <label className="form-check">
                             <input
@@ -300,7 +301,7 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
                                 disabled={running}
                                 onChange={(e) => setShallow(e.target.checked)}
                             />
-                            浅克隆（--depth 1，只取最近一次提交）
+                            {t('clone.shallow')}
                         </label>
 
                         {phase && (
@@ -314,27 +315,27 @@ export function CloneDialog({onClose}: {onClose: () => void}) {
 
                 <div className="modal-actions">
                     {step > 0 && !running && (
-                        <button onClick={() => setStep(step - 1)}>上一步</button>
+                        <button onClick={() => setStep(step - 1)}>{t('clone.prev')}</button>
                     )}
                     <div className="modal-actions-spacer" />
                     {step < 2 && (
                         <button
-                            className="primary"
+                            className="primary-btn"
                             disabled={step === 0 ? !url.trim() : loadingBranches}
                             onClick={step === 0 ? nextFromStep1 : nextFromStep2}
                         >
-                            下一步
+                            {t('clone.next')}
                         </button>
                     )}
                     {step === 2 && (
                         <>
-                            <button disabled={running} onClick={onClose}>取消</button>
+                            <button disabled={running} onClick={onClose}>{t('common.cancel')}</button>
                             <button
-                                className="primary"
+                                className="primary-btn"
                                 disabled={running || !url.trim() || !dir}
                                 onClick={() => void start()}
                             >
-                                {running ? '克隆中…' : '克隆'}
+                                {running ? t('clone.inProgress') : t('clone.clone')}
                             </button>
                         </>
                     )}

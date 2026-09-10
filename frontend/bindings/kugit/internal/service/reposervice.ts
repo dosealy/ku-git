@@ -143,8 +143,8 @@ export function AmendLastCommit(repoPath: string, message: string): $Cancellable
  * installer with /S and relaunches the new binary. On success the app is
  * therefore shut down here (SetQuitApplication callback, briefly delayed
  * so the RPC response reaches the frontend first) and ApplyUpdate returns
- * normally. info must be the same metadata that DownloadUpdate was called
- * with.
+ * normally. localPath/info should come from the persisted row
+ * (GetUpdateStatus) so what gets applied is exactly what was verified.
  */
 export function ApplyUpdate(localPath: string, info: updater$0.UpdateInfo | null): $CancellablePromise<void> {
     return $Call.ByID(3788735739, localPath, info);
@@ -168,13 +168,14 @@ export function CancelAuthPrompt(): $CancellablePromise<void> {
 }
 
 /**
- * CancelUpdateDownload is a placeholder for future cancellation support.
- * Today the download is bound to the request context and exits when the
- * frontend navigates away. Wails cancels the context on unmount, so this
- * method exists primarily as a stable frontend API surface.
+ * CancelUpdateDownload aborts an in-flight download and returns the
+ * resulting row (status back to "checked"). Cancelling is not a failure:
+ * no "update:failed" event is emitted and the badge returns to blue.
  */
-export function CancelUpdateDownload(): $CancellablePromise<void> {
-    return $Call.ByID(2059098949);
+export function CancelUpdateDownload(): $CancellablePromise<$models.UpdateStatus | null> {
+    return $Call.ByID(2059098949).then(($result: any) => {
+        return $$createType11($result);
+    });
 }
 
 /**
@@ -182,17 +183,22 @@ export function CancelUpdateDownload(): $CancellablePromise<void> {
  */
 export function CheckEnvironment(): $CancellablePromise<$models.EnvironmentInfo> {
     return $Call.ByID(504401223).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType12($result);
     });
 }
 
 /**
  * CheckUpdate queries the publish server for a newer release. Returns
  * hasUpdate=false (and no error) when the current build is the latest.
+ * Info is always populated when the server answered, so the About modal
+ * can render the latest release's changelog regardless of HasUpdate. A
+ * successful check also feeds the authoritative state machine: an
+ * available version moves the row to "checked" and emits
+ * "update:available" so the status-bar badge lights up.
  */
 export function CheckUpdate(): $CancellablePromise<$models.UpdateCheckResult | null> {
     return $Call.ByID(2554667155).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType14($result);
     });
 }
 
@@ -275,7 +281,7 @@ export function Commit(repoPath: string, message: string): $CancellablePromise<s
  */
 export function CommitDetail(repoPath: string, sha: string): $CancellablePromise<gitmodel$0.CommitDetail | null> {
     return $Call.ByID(1008515686, repoPath, sha).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType16($result);
     });
 }
 
@@ -287,7 +293,7 @@ export function CommitDetail(repoPath: string, sha: string): $CancellablePromise
  */
 export function CommitsBySHA(repoPath: string, shas: string[]): $CancellablePromise<gitmodel$0.Commit[]> {
     return $Call.ByID(2891804793, repoPath, shas).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType18($result);
     });
 }
 
@@ -305,7 +311,7 @@ export function ContinueRebase(repoPath: string): $CancellablePromise<void> {
  */
 export function CreateBranch(repoPath: string, name: string, startPoint: string): $CancellablePromise<$models.BranchList | null> {
     return $Call.ByID(4131361838, repoPath, name, startPoint).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType20($result);
     });
 }
 
@@ -316,7 +322,7 @@ export function CreateBranch(repoPath: string, name: string, startPoint: string)
  */
 export function CreateTag(repoPath: string, name: string, target: string, message: string): $CancellablePromise<$models.TagInfo[]> {
     return $Call.ByID(1282613214, repoPath, name, target, message).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType22($result);
     });
 }
 
@@ -336,7 +342,7 @@ export function CurrentVersion(): $CancellablePromise<string> {
  */
 export function DeleteBranch(repoPath: string, name: string, force: boolean): $CancellablePromise<$models.BranchList | null> {
     return $Call.ByID(3895052949, repoPath, name, force).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType20($result);
     });
 }
 
@@ -359,7 +365,7 @@ export function DeleteGroup(id: string): $CancellablePromise<void> {
  */
 export function DeleteTag(repoPath: string, name: string): $CancellablePromise<$models.TagInfo[]> {
     return $Call.ByID(3170522179, repoPath, name).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType22($result);
     });
 }
 
@@ -369,7 +375,7 @@ export function DeleteTag(repoPath: string, name: string): $CancellablePromise<$
  */
 export function DiffFile(repoPath: string, path: string, staged: boolean): $CancellablePromise<gitmodel$0.FileDiff | null> {
     return $Call.ByID(3512721655, repoPath, path, staged).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType24($result);
     });
 }
 
@@ -381,7 +387,7 @@ export function DiffFile(repoPath: string, path: string, staged: boolean): $Canc
  */
 export function DiffFileAtCommit(repoPath: string, sha: string, path: string): $CancellablePromise<gitmodel$0.FileDiff | null> {
     return $Call.ByID(274339103, repoPath, sha, path).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType24($result);
     });
 }
 
@@ -391,7 +397,7 @@ export function DiffFileAtCommit(repoPath: string, sha: string, path: string): $
  */
 export function DiffFileBetween(repoPath: string, sha1: string, sha2: string, path: string): $CancellablePromise<gitmodel$0.FileDiff | null> {
     return $Call.ByID(1758856681, repoPath, sha1, sha2, path).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType24($result);
     });
 }
 
@@ -405,13 +411,17 @@ export function DiscardChanges(repoPath: string, paths: string[]): $CancellableP
 }
 
 /**
- * DownloadUpdate fetches the binary described by info into the per-user
- * update directory (e.g. %APPDATA%\kugit\update), verifying sha256
- * before returning the absolute path. Progress events are emitted on
- * "update:progress".
+ * DownloadUpdate starts the background download of the installer
+ * described by info and returns the status row as seen at call time
+ * (status="downloading"). Progress streams via "update:progress" events;
+ * the outcome arrives as "update:ready" / "update:failed" /
+ * "update:cancelled". Calling it while a download is already running is
+ * an idempotent no-op returning the live snapshot.
  */
-export function DownloadUpdate(info: updater$0.UpdateInfo | null): $CancellablePromise<string> {
-    return $Call.ByID(2071439315, info);
+export function DownloadUpdate(info: updater$0.UpdateInfo | null): $CancellablePromise<$models.UpdateStatus | null> {
+    return $Call.ByID(2071439315, info).then(($result: any) => {
+        return $$createType11($result);
+    });
 }
 
 /**
@@ -433,7 +443,7 @@ export function FetchRemote(repoPath: string, remote: string): $CancellablePromi
  */
 export function FileHistory(repoPath: string, path: string): $CancellablePromise<gitcli$0.FileHistoryEntry[]> {
     return $Call.ByID(864858396, repoPath, path).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType26($result);
     });
 }
 
@@ -468,7 +478,7 @@ export function GetLicenseTier(): $CancellablePromise<string> {
  */
 export function GetMergeToolConfig(repoPath: string): $CancellablePromise<gitcli$0.MergeToolInfo> {
     return $Call.ByID(674917742, repoPath).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
     });
 }
 
@@ -478,7 +488,19 @@ export function GetMergeToolConfig(repoPath: string): $CancellablePromise<gitcli
  */
 export function GetPlatformInfo(): $CancellablePromise<$models.PlatformInfo> {
     return $Call.ByID(2672439685).then(($result: any) => {
-        return $$createType26($result);
+        return $$createType28($result);
+    });
+}
+
+/**
+ * GetUpdateStatus returns the authoritative persisted update row. Every
+ * update UI (badge, modal, About panel) renders from this — never from
+ * session-local event variables — so state survives modal close and app
+ * restarts.
+ */
+export function GetUpdateStatus(): $CancellablePromise<$models.UpdateStatus | null> {
+    return $Call.ByID(387655673).then(($result: any) => {
+        return $$createType11($result);
     });
 }
 
@@ -494,8 +516,9 @@ export function InitRepository(dir: string, groupID: string): $CancellablePromis
 
 /**
  * InitUpdater wires the updater to this RepoService. Called once from
- * main.go after NewRepoService. The indirection exists so we can validate
- * or log here later without changing the public surface.
+ * main.go after NewRepoService. Building the manager also loads the
+ * persisted update state and runs startup recovery, so a download that
+ * finished in a previous session shows up as ready right away.
  */
 export function InitUpdater(cfg: $models.UpdaterConfig): $CancellablePromise<void> {
     return $Call.ByID(3539346281, cfg);
@@ -506,7 +529,7 @@ export function InitUpdater(cfg: $models.UpdaterConfig): $CancellablePromise<voi
  */
 export function ListBranches(repoPath: string): $CancellablePromise<$models.BranchList | null> {
     return $Call.ByID(256615438, repoPath).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType20($result);
     });
 }
 
@@ -517,7 +540,7 @@ export function ListBranches(repoPath: string): $CancellablePromise<$models.Bran
  */
 export function ListCloneBranches(url: string): $CancellablePromise<$models.CloneBranchInfo | null> {
     return $Call.ByID(1296451723, url).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType30($result);
     });
 }
 
@@ -527,7 +550,7 @@ export function ListCloneBranches(url: string): $CancellablePromise<$models.Clon
  */
 export function ListCompareFiles(repoPath: string, sha1: string, sha2: string): $CancellablePromise<$models.CompareEntry[]> {
     return $Call.ByID(2237551384, repoPath, sha1, sha2).then(($result: any) => {
-        return $$createType30($result);
+        return $$createType32($result);
     });
 }
 
@@ -536,7 +559,7 @@ export function ListCompareFiles(repoPath: string, sha1: string, sha2: string): 
  */
 export function ListCredentials(): $CancellablePromise<$models.CredentialInfo[]> {
     return $Call.ByID(835779200).then(($result: any) => {
-        return $$createType32($result);
+        return $$createType34($result);
     });
 }
 
@@ -545,7 +568,7 @@ export function ListCredentials(): $CancellablePromise<$models.CredentialInfo[]>
  */
 export function ListGroups(): $CancellablePromise<appstate$0.Group[]> {
     return $Call.ByID(249762334).then(($result: any) => {
-        return $$createType33($result);
+        return $$createType35($result);
     });
 }
 
@@ -555,7 +578,7 @@ export function ListGroups(): $CancellablePromise<appstate$0.Group[]> {
  */
 export function ListRefDecorations(repoPath: string): $CancellablePromise<gitcli$0.Decoration[]> {
     return $Call.ByID(2036849782, repoPath).then(($result: any) => {
-        return $$createType35($result);
+        return $$createType37($result);
     });
 }
 
@@ -564,7 +587,7 @@ export function ListRefDecorations(repoPath: string): $CancellablePromise<gitcli
  */
 export function ListReflog(repoPath: string): $CancellablePromise<gitcli$0.ReflogEntry[]> {
     return $Call.ByID(3573144711, repoPath).then(($result: any) => {
-        return $$createType37($result);
+        return $$createType39($result);
     });
 }
 
@@ -574,7 +597,7 @@ export function ListReflog(repoPath: string): $CancellablePromise<gitcli$0.Reflo
  */
 export function ListRemoteTrackingBranches(repoPath: string): $CancellablePromise<string[]> {
     return $Call.ByID(3364035409, repoPath).then(($result: any) => {
-        return $$createType38($result);
+        return $$createType40($result);
     });
 }
 
@@ -592,7 +615,7 @@ export function ListRemotes(repoPath: string): $CancellablePromise<gitcli$0.Remo
  */
 export function ListRepos(): $CancellablePromise<$models.RepoSummary[]> {
     return $Call.ByID(4066331339).then(($result: any) => {
-        return $$createType39($result);
+        return $$createType41($result);
     });
 }
 
@@ -602,7 +625,7 @@ export function ListRepos(): $CancellablePromise<$models.RepoSummary[]> {
  */
 export function ListSSHKeys(): $CancellablePromise<$models.SSHKeyInfo[]> {
     return $Call.ByID(3678400704).then(($result: any) => {
-        return $$createType41($result);
+        return $$createType43($result);
     });
 }
 
@@ -611,7 +634,7 @@ export function ListSSHKeys(): $CancellablePromise<$models.SSHKeyInfo[]> {
  */
 export function ListStash(repoPath: string): $CancellablePromise<gitcli$0.StashEntry[]> {
     return $Call.ByID(4130273427, repoPath).then(($result: any) => {
-        return $$createType43($result);
+        return $$createType45($result);
     });
 }
 
@@ -620,7 +643,7 @@ export function ListStash(repoPath: string): $CancellablePromise<gitcli$0.StashE
  */
 export function ListTags(repoPath: string): $CancellablePromise<$models.TagInfo[]> {
     return $Call.ByID(702419327, repoPath).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType22($result);
     });
 }
 
@@ -631,7 +654,7 @@ export function ListTags(repoPath: string): $CancellablePromise<$models.TagInfo[
  */
 export function ListTreeEntries(repoPath: string, relPath: string): $CancellablePromise<gitcli$0.TreeEntry[]> {
     return $Call.ByID(2216462418, repoPath, relPath).then(($result: any) => {
-        return $$createType45($result);
+        return $$createType47($result);
     });
 }
 
@@ -640,7 +663,7 @@ export function ListTreeEntries(repoPath: string, relPath: string): $Cancellable
  */
 export function ListWorktrees(repoPath: string): $CancellablePromise<gitcli$0.Worktree[]> {
     return $Call.ByID(3430814620, repoPath).then(($result: any) => {
-        return $$createType47($result);
+        return $$createType49($result);
     });
 }
 
@@ -658,7 +681,7 @@ export function ListWorktrees(repoPath: string): $CancellablePromise<gitcli$0.Wo
  */
 export function LogTopology(repoPath: string, maxCount: number): $CancellablePromise<graph$0.Row[]> {
     return $Call.ByID(2732898885, repoPath, maxCount).then(($result: any) => {
-        return $$createType49($result);
+        return $$createType51($result);
     });
 }
 
@@ -720,7 +743,7 @@ export function OpenMergeTool(repoPath: string): $CancellablePromise<string> {
  */
 export function OpenRepository(path: string): $CancellablePromise<$models.RepoInfo | null> {
     return $Call.ByID(506836914, path).then(($result: any) => {
-        return $$createType51($result);
+        return $$createType53($result);
     });
 }
 
@@ -760,6 +783,9 @@ export function PullTrackingBranch(repoPath: string, remote: string, localBranch
 
 /**
  * Push runs `git push --progress` for the current branch to its upstream.
+ * Before the superproject push runs, submodules whose gitlink changes and
+ * are not on their own remote yet get the containing branch pushed there
+ * first (git's --recurse-submodules=on-demand behaviour).
  */
 export function Push(repoPath: string): $CancellablePromise<void> {
     return $Call.ByID(132671802, repoPath);
@@ -773,14 +799,18 @@ export function PushAllTags(repoPath: string, remote: string): $CancellablePromi
 }
 
 /**
- * PushBranch runs `git push <remote> <localBranch> --progress`, pushing
- * the given local branch (not necessarily HEAD) to the chosen remote.
- * Streaming progress is emitted on "git:progress" with op="push", the
- * same channel the toolbar's "Push" button uses, so a single uniform
- * progress event source feeds the status bar and the output drawer.
+ * PushBranch runs `git push <remote> <refspec> --progress`, pushing the
+ * given refspec ("local[:remote]"; the remote side defaults to the local
+ * name) to the chosen remote. Before the superproject push runs,
+ * submodules whose gitlink changes and are not on their own remote yet
+ * get the containing branch pushed there first (git's
+ * --recurse-submodules=on-demand behaviour). Streaming progress is
+ * emitted on "git:progress" with op="push", the same channel the
+ * toolbar's "Push" button uses, so a single uniform progress event source
+ * feeds the status bar and the output drawer.
  */
-export function PushBranch(repoPath: string, remote: string, localBranch: string): $CancellablePromise<void> {
-    return $Call.ByID(750155522, repoPath, remote, localBranch);
+export function PushBranch(repoPath: string, remote: string, refspec: string): $CancellablePromise<void> {
+    return $Call.ByID(750155522, repoPath, remote, refspec);
 }
 
 /**
@@ -852,7 +882,7 @@ export function RemoveWorktree(repoPath: string, path: string): $CancellableProm
  */
 export function RenameBranch(repoPath: string, oldName: string, newName: string): $CancellablePromise<$models.BranchList | null> {
     return $Call.ByID(2756095772, repoPath, oldName, newName).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType20($result);
     });
 }
 
@@ -926,7 +956,7 @@ export function SaveCredential(protocol: string, host: string, username: string,
  */
 export function SendHeartbeat(payload: $models.Heartbeat): $CancellablePromise<$models.HeartbeatResult> {
     return $Call.ByID(3445947032, payload).then(($result: any) => {
-        return $$createType52($result);
+        return $$createType54($result);
     });
 }
 
@@ -979,7 +1009,7 @@ export function SetTrackingBranch(repoPath: string, remoteBranch: string): $Canc
  */
 export function SetUpstreamToRemote(repoPath: string, branch: string, remoteBranch: string): $CancellablePromise<$models.BranchList | null> {
     return $Call.ByID(2836174776, repoPath, branch, remoteBranch).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType20($result);
     });
 }
 
@@ -1042,7 +1072,7 @@ export function StashPush(repoPath: string, message: string): $CancellablePromis
  */
 export function Status(repoPath: string): $CancellablePromise<gitmodel$0.StatusResult | null> {
     return $Call.ByID(2299862388, repoPath).then(($result: any) => {
-        return $$createType54($result);
+        return $$createType56($result);
     });
 }
 
@@ -1063,7 +1093,7 @@ export function SubmitAuthCredential(protocol: string, host: string, username: s
  */
 export function UndoLastOperation(repoPath: string): $CancellablePromise<gitcli$0.ReflogEntry> {
     return $Call.ByID(3675487489, repoPath).then(($result: any) => {
-        return $$createType36($result);
+        return $$createType38($result);
     });
 }
 
@@ -1073,7 +1103,7 @@ export function UndoLastOperation(repoPath: string): $CancellablePromise<gitcli$
  */
 export function UnsetUpstreamRemote(repoPath: string, branch: string): $CancellablePromise<$models.BranchList | null> {
     return $Call.ByID(948086648, repoPath, branch).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType20($result);
     });
 }
 
@@ -1148,48 +1178,50 @@ const $$createType6 = $models.AddRepoOutcome.createFrom;
 const $$createType7 = $Create.Nullable($$createType6);
 const $$createType8 = gitcli$0.BlameLine.createFrom;
 const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = $models.EnvironmentInfo.createFrom;
-const $$createType11 = $models.UpdateCheckResult.createFrom;
-const $$createType12 = $Create.Nullable($$createType11);
-const $$createType13 = gitmodel$0.CommitDetail.createFrom;
+const $$createType10 = $models.UpdateStatus.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);
+const $$createType12 = $models.EnvironmentInfo.createFrom;
+const $$createType13 = $models.UpdateCheckResult.createFrom;
 const $$createType14 = $Create.Nullable($$createType13);
-const $$createType15 = gitmodel$0.Commit.createFrom;
-const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = $models.BranchList.createFrom;
-const $$createType18 = $Create.Nullable($$createType17);
-const $$createType19 = $models.TagInfo.createFrom;
-const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = gitmodel$0.FileDiff.createFrom;
-const $$createType22 = $Create.Nullable($$createType21);
-const $$createType23 = gitcli$0.FileHistoryEntry.createFrom;
-const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = gitcli$0.MergeToolInfo.createFrom;
-const $$createType26 = $models.PlatformInfo.createFrom;
-const $$createType27 = $models.CloneBranchInfo.createFrom;
-const $$createType28 = $Create.Nullable($$createType27);
-const $$createType29 = $models.CompareEntry.createFrom;
-const $$createType30 = $Create.Array($$createType29);
-const $$createType31 = gitcli$0.CredentialInfo.createFrom;
+const $$createType15 = gitmodel$0.CommitDetail.createFrom;
+const $$createType16 = $Create.Nullable($$createType15);
+const $$createType17 = gitmodel$0.Commit.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = $models.BranchList.createFrom;
+const $$createType20 = $Create.Nullable($$createType19);
+const $$createType21 = $models.TagInfo.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = gitmodel$0.FileDiff.createFrom;
+const $$createType24 = $Create.Nullable($$createType23);
+const $$createType25 = gitcli$0.FileHistoryEntry.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = gitcli$0.MergeToolInfo.createFrom;
+const $$createType28 = $models.PlatformInfo.createFrom;
+const $$createType29 = $models.CloneBranchInfo.createFrom;
+const $$createType30 = $Create.Nullable($$createType29);
+const $$createType31 = $models.CompareEntry.createFrom;
 const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = $Create.Array($$createType3);
-const $$createType34 = gitcli$0.Decoration.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = gitcli$0.ReflogEntry.createFrom;
+const $$createType33 = gitcli$0.CredentialInfo.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = $Create.Array($$createType3);
+const $$createType36 = gitcli$0.Decoration.createFrom;
 const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = $Create.Array($Create.Any);
-const $$createType39 = $Create.Array($$createType0);
-const $$createType40 = $models.SSHKeyInfo.createFrom;
-const $$createType41 = $Create.Array($$createType40);
-const $$createType42 = gitcli$0.StashEntry.createFrom;
+const $$createType38 = gitcli$0.ReflogEntry.createFrom;
+const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = $Create.Array($Create.Any);
+const $$createType41 = $Create.Array($$createType0);
+const $$createType42 = $models.SSHKeyInfo.createFrom;
 const $$createType43 = $Create.Array($$createType42);
-const $$createType44 = gitcli$0.TreeEntry.createFrom;
+const $$createType44 = gitcli$0.StashEntry.createFrom;
 const $$createType45 = $Create.Array($$createType44);
-const $$createType46 = gitcli$0.Worktree.createFrom;
+const $$createType46 = gitcli$0.TreeEntry.createFrom;
 const $$createType47 = $Create.Array($$createType46);
-const $$createType48 = graph$0.Row.createFrom;
+const $$createType48 = gitcli$0.Worktree.createFrom;
 const $$createType49 = $Create.Array($$createType48);
-const $$createType50 = $models.RepoInfo.createFrom;
-const $$createType51 = $Create.Nullable($$createType50);
-const $$createType52 = $models.HeartbeatResult.createFrom;
-const $$createType53 = gitmodel$0.StatusResult.createFrom;
-const $$createType54 = $Create.Nullable($$createType53);
+const $$createType50 = graph$0.Row.createFrom;
+const $$createType51 = $Create.Array($$createType50);
+const $$createType52 = $models.RepoInfo.createFrom;
+const $$createType53 = $Create.Nullable($$createType52);
+const $$createType54 = $models.HeartbeatResult.createFrom;
+const $$createType55 = gitmodel$0.StatusResult.createFrom;
+const $$createType56 = $Create.Nullable($$createType55);

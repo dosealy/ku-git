@@ -22,5 +22,6 @@ export {
     SSHKeyInfo,
     TagInfo,
     UpdateCheckResult,
+    UpdateStatus,
     UpdaterConfig
 } from "./models.js";

@@ -1,4 +1,5 @@
 import {create} from 'zustand';
+import i18n from '../i18n';
 
 export interface OutputEntry {
     id: number;
@@ -30,7 +31,7 @@ const MAX_FIELD_LEN = 64 * 1024;
 
 function capField(text: string): string {
     if (text.length <= MAX_FIELD_LEN) return text;
-    return `${text.slice(0, MAX_FIELD_LEN)}\n…（输出过长，已截断，共 ${text.length} 字符）`;
+    return `${text.slice(0, MAX_FIELD_LEN)}\n${i18n.t('actions.outputTruncated', {count: text.length})}`;
 }
 
 // 事件来自后端 JSON：Go 的 `omitempty` 会把空字符串字段整个省略

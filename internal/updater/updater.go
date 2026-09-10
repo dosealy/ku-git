@@ -108,14 +108,23 @@ const DefaultBaseURL = "https://kugit.sealy.club"
 // magnitude past that is a server bug or an attack, not a real build.
 const maxInstallerBytes = 512 << 20 // 512 MiB
 
-// HTTPClient is overridable from tests.
+// HTTPClient serves the lightweight metadata check (small JSON bodies)
+// where a short whole-client timeout is fine. Overridable from tests.
 var HTTPClient = &http.Client{Timeout: 30 * time.Second}
+
+// downloadHTTPClient deliberately has no Client.Timeout: a whole-client
+// timeout cuts the response body off mid-stream once the deadline passes,
+// which reliably kills large installer downloads (30s is nothing on a
+// slow link). Downloads are cancelled per-request via their context
+// instead of a client-wide deadline.
+var downloadHTTPClient = &http.Client{}
 
 // CheckLatest queries the publish server for the latest release matching
 // the current OS/arch. The returned CheckResult.HasUpdate is true when the
-// published version is strictly greater than current. "dev" / empty
-// current versions always report HasUpdate=true so developers can see the
-// real published release during wails dev.
+// published version is strictly greater than current. "dev" builds (run
+// without an injected version) short-circuit to HasUpdate=false so
+// developers aren't nagged during development; they can still trigger a
+// manual check from the About modal.
 func CheckLatest(ctx context.Context, baseURL, current string) (*CheckResult, error) {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
@@ -214,7 +223,9 @@ func DownloadInfo(ctx context.Context, baseURL string, info *UpdateInfo, dir str
 	if err != nil {
 		return "", err
 	}
-	resp, err := HTTPClient.Do(req)
+	// 用无超时客户端：大文件下载不能被 Client.Timeout 掐断响应体，
+	// 取消/退出由 ctx 负责安全中止。
+	resp, err := downloadHTTPClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("download failed: %w", err)
 	}
@@ -283,6 +294,35 @@ func DownloadInfo(ctx context.Context, baseURL string, info *UpdateInfo, dir str
 	return dst, nil
 }
 
+// VerifyStaged re-checks a previously downloaded installer against the
+// metadata it was downloaded with: size cap, sha256 and Ed25519
+// signature, straight off disk. Used by the service-layer update state
+// machine during startup recovery and the cache-dir scan fallback, and
+// by Apply as the final gate before scheduling the silent install.
+func VerifyStaged(path string, info *UpdateInfo) error {
+	if info == nil {
+		return errors.New("nil update info")
+	}
+	if fi, err := os.Stat(path); err != nil {
+		return err
+	} else if fi.Size() > maxInstallerBytes {
+		return fmt.Errorf("installer exceeds %d bytes; aborting", maxInstallerBytes)
+	}
+	pubKey, err := releasePublicKey()
+	if err != nil {
+		return fmt.Errorf("refusing to verify staged installer: %w", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	got := hex.EncodeToString(sha256Sum(data))
+	if err := checkHexEqual(got, info.Sha256); err != nil {
+		return fmt.Errorf("sha256 mismatch: %w", err)
+	}
+	return verifySignature(data, pubKey, info.Sig)
+}
+
 // Apply verifies installerPath one more time (sha256 + Ed25519 signature,
 // straight off disk — guards against a swap between download and apply)
 // and then schedules the silent install: a detached, hidden helper waits
@@ -292,25 +332,7 @@ func DownloadInfo(ctx context.Context, baseURL string, info *UpdateInfo, dir str
 // the delay inside the helper guarantees the installer never sees a
 // running KuGit.exe holding file locks.
 func Apply(installerPath string, info *UpdateInfo) error {
-	if info == nil {
-		return errors.New("nil update info")
-	}
-	pubKey, err := releasePublicKey()
-	if err != nil {
-		return fmt.Errorf("refusing to apply update: %w", err)
-	}
-	data, err := os.ReadFile(installerPath)
-	if err != nil {
-		return err
-	}
-	if int64(len(data)) > maxInstallerBytes {
-		return fmt.Errorf("installer exceeds %d bytes; aborting", maxInstallerBytes)
-	}
-	got := hex.EncodeToString(sha256Sum(data))
-	if err := checkHexEqual(got, info.Sha256); err != nil {
-		return fmt.Errorf("sha256 mismatch before apply: %w", err)
-	}
-	if err := verifySignature(data, pubKey, info.Sig); err != nil {
+	if err := VerifyStaged(installerPath, info); err != nil {
 		return err
 	}
 	return scheduleSilentInstall(installerPath)

@@ -1,5 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {ReadConflictFile, ResolveConflictContent} from '../../../bindings/kugit/internal/service/reposervice';
+import i18n from '../../i18n';
 import {toast} from '../../state/toastStore';
 
 /**
@@ -95,7 +97,7 @@ function parseConflict(raw: string): ParseResult {
                 i++;
             }
             if (i >= lines.length) {
-                failReason = `第 ${startLine} 行开始的冲突缺少 ${MARKER_SEP} / ${MARKER_END} 结束标记（已读到文件末尾）`;
+                failReason = i18n.t('conflict.parseFailMissingEnd', {line: startLine, markers: `${MARKER_SEP} / ${MARKER_END}`});
                 break;
             }
             let baseLines: string[] | null = null;
@@ -107,7 +109,7 @@ function parseConflict(raw: string): ParseResult {
                     i++;
                 }
                 if (i >= lines.length) {
-                    failReason = `第 ${startLine} 行开始的冲突缺少 ${MARKER_SEP} 分隔标记（已读到文件末尾）`;
+                    failReason = i18n.t('conflict.parseFailMissingSep', {line: startLine, marker: MARKER_SEP});
                     break;
                 }
             }
@@ -118,7 +120,7 @@ function parseConflict(raw: string): ParseResult {
                 i++;
             }
             if (i >= lines.length) {
-                failReason = `第 ${startLine} 行开始的冲突缺少 ${MARKER_END} 结束标记（已读到文件末尾）`;
+                failReason = i18n.t('conflict.parseFailMissingEnd', {line: startLine, markers: MARKER_END});
                 break;
             }
             const endLine = i + 1;
@@ -133,7 +135,7 @@ function parseConflict(raw: string): ParseResult {
         }
         // 冲突块之外出现孤立标记：结构已不可靠，交给手动模式。
         if (isMarker(line, MARKER_SEP) || isMarker(line, MARKER_END) || isMarker(line, MARKER_BASE)) {
-            failReason = `第 ${i + 1} 行出现了不属于任何冲突块的 ${line.slice(0, MARKER_START.length)} 标记`;
+            failReason = i18n.t('conflict.parseFailOrphan', {line: i + 1, marker: line.slice(0, MARKER_START.length)});
             break;
         }
         text.push(line);
@@ -162,7 +164,7 @@ function sideLines(block: ConflictBlock, side: ConflictSide): string[] {
 }
 
 function renderLines(lines: string[]): string {
-    return lines.length > 0 ? lines.join('\n') : '（空）';
+    return lines.length > 0 ? lines.join('\n') : i18n.t('conflict.emptyLines');
 }
 
 interface Props {
@@ -174,6 +176,7 @@ interface Props {
 }
 
 export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props) {
+    const {t} = useTranslation();
     const [raw, setRaw] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     // 冲突块序号（按出现顺序，从 0 起）→ 选择。
@@ -339,10 +342,10 @@ export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props)
         return (
             <div className="modal-overlay">
                 <div className="modal cf-modal">
-                    <h3>解决冲突：{path}</h3>
+                    <h3>{t('conflict.title', {path})}</h3>
                     <pre className="detail">{error}</pre>
                     <div className="modal-actions">
-                        <button onClick={onClose}>关闭</button>
+                        <button onClick={onClose}>{t('common.close')}</button>
                     </div>
                 </div>
             </div>
@@ -352,18 +355,18 @@ export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props)
         return (
             <div className="modal-overlay">
                 <div className="modal cf-modal">
-                    <p>读取文件中…</p>
+                    <p>{t('conflict.reading')}</p>
                 </div>
             </div>
         );
     }
 
     const remainingMarkers = manualInfo?.markers ?? 0;
-    let saveLabel = '保存并暂存';
+    let saveLabel = t('conflict.saveAndStage');
     if (saving) {
-        saveLabel = '保存中…';
+        saveLabel = t('conflict.saving');
     } else if (manual && remainingMarkers > 0 && saveArmed) {
-        saveLabel = `仍有 ${remainingMarkers} 行标记，仍要保存`;
+        saveLabel = t('conflict.saveArmedLabel', {count: remainingMarkers});
     }
 
     let conflictIndex = -1;
@@ -372,22 +375,22 @@ export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props)
         <div className="modal-overlay">
             <div className={`modal cf-modal ${maximized ? 'maximized' : ''}`}>
                 <div className="modal-head">
-                    <h3>解决冲突：{path.split('/').pop()}</h3>
+                    <h3>{t('conflict.title', {path: path.split('/').pop()})}</h3>
                     <span className="cf-count">
                         {structured
-                            ? `${blocks.length} 处冲突`
+                            ? t('conflict.countLabel', {count: blocks.length})
                             : canBackToStructured
-                              ? `手动编辑 · 剩 ${manualInfo!.parsed.conflictCount} 处`
-                              : '手动编辑'}
+                              ? t('conflict.manualRemaining', {count: manualInfo!.parsed.conflictCount})
+                              : t('conflict.manualMode')}
                     </span>
                     <button
                         className="modal-close cf-expand"
-                        title={maximized ? '还原窗口（Esc）' : '全屏显示（Esc 还原）'}
+                        title={maximized ? t('conflict.restoreTitle') : t('conflict.maximizeTitle')}
                         onClick={() => setMaximized((v) => !v)}
                     >
-                        {maximized ? '还原' : '全屏'}
+                        {maximized ? t('conflict.restore') : t('conflict.maximize')}
                     </button>
-                    <button className="modal-close" title="关闭" onClick={onClose}>
+                    <button className="modal-close" title={t('common.close')} onClick={onClose}>
                         ✕
                     </button>
                 </div>
@@ -397,28 +400,28 @@ export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props)
                         <div className="cf-nav">
                             <button
                                 disabled={current <= 0}
-                                title="跳到上一处冲突"
+                                title={t('conflict.prevTitle')}
                                 onClick={() => gotoConflict(current - 1)}
                             >
-                                ↑ 上一处
+                                {t('conflict.prev')}
                             </button>
                             <span className="cf-nav-pos">
                                 {current + 1}/{blocks.length}
                             </span>
                             <button
                                 disabled={current >= blocks.length - 1}
-                                title="跳到下一处冲突"
+                                title={t('conflict.nextTitle')}
                                 onClick={() => gotoConflict(current + 1)}
                             >
-                                ↓ 下一处
+                                {t('conflict.next')}
                             </button>
                         </div>
                         <div className="cf-batch">
-                            <span className="cf-batch-label">批量：</span>
-                            <button onClick={() => setAllChoices('ours')}>全部用当前</button>
-                            <button onClick={() => setAllChoices('theirs')}>全部用传入</button>
-                            <button title="恢复默认：每处都保留当前分支一侧" onClick={() => setChoices({})}>
-                                重置
+                            <span className="cf-batch-label">{t('conflict.batchLabel')}</span>
+                            <button onClick={() => setAllChoices('ours')}>{t('conflict.allOurs')}</button>
+                            <button onClick={() => setAllChoices('theirs')}>{t('conflict.allTheirs')}</button>
+                            <button title={t('conflict.resetTitle')} onClick={() => setChoices({})}>
+                                {t('conflict.reset')}
                             </button>
                         </div>
                     </div>
@@ -430,7 +433,7 @@ export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props)
                                 if (!seg.lines.some((l) => l.trim() !== '')) return null;
                                 return (
                                     <div key={i} className="cf-text">
-                                        <div className="cf-text-label">上下文</div>
+                                        <div className="cf-text-label">{t('conflict.context')}</div>
                                         <pre>{seg.lines.join('\n')}</pre>
                                     </div>
                                 );
@@ -450,35 +453,35 @@ export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props)
                                 >
                                     <div className="cf-head">
                                         <span className="cf-index">
-                                            冲突 {ci + 1}/{blocks.length} · 第 {b.startLine}–{b.endLine} 行
+                                            {t('conflict.blockIndex', {index: ci + 1, total: blocks.length, start: b.startLine, end: b.endLine})}
                                         </span>
                                         <div className="cf-choices">
                                             <button
                                                 className={`cf-choice ${side === 'ours' ? 'active' : ''}`}
                                                 onClick={() => choose(ci, 'ours')}
                                             >
-                                                当前（{b.oursLabel || 'ours'}）
+                                                {t('conflict.choiceOurs', {label: b.oursLabel || 'ours'})}
                                             </button>
                                             <button
                                                 className={`cf-choice ${side === 'theirs' ? 'active' : ''}`}
                                                 onClick={() => choose(ci, 'theirs')}
                                             >
-                                                传入（{b.theirsLabel || 'theirs'}）
+                                                {t('conflict.choiceTheirs', {label: b.theirsLabel || 'theirs'})}
                                             </button>
                                             <button
                                                 className={`cf-choice ${side === 'both' ? 'active' : ''}`}
-                                                title="按“当前在前、传入在后”保留两侧全部内容"
+                                                title={t('conflict.choiceBothTitle')}
                                                 onClick={() => choose(ci, 'both')}
                                             >
-                                                两者
+                                                {t('conflict.choiceBoth')}
                                             </button>
                                             {baseOnly && (
                                                 <button
                                                     className={`cf-choice ${side === 'base' ? 'active' : ''}`}
-                                                    title="回退到共同祖先版本"
+                                                    title={t('conflict.choiceBaseTitle')}
                                                     onClick={() => choose(ci, 'base')}
                                                 >
-                                                    基准
+                                                    {t('conflict.choiceBase')}
                                                 </button>
                                             )}
                                         </div>
@@ -486,24 +489,24 @@ export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props)
                                     <div className="cf-panes">
                                         <div
                                             className={`cf-pane ours ${side === 'ours' || side === 'both' ? 'selected' : ''}`}
-                                            title="点击采用当前分支这一侧"
+                                            title={t('conflict.paneOursTitle')}
                                             onClick={() => choose(ci, 'ours')}
                                         >
-                                            <div className="cf-pane-label">当前 · {b.oursLabel || 'ours'}</div>
+                                            <div className="cf-pane-label">{t('conflict.paneOurs', {label: b.oursLabel || 'ours'})}</div>
                                             <pre>{renderLines(b.oursLines)}</pre>
                                         </div>
                                         <div
                                             className={`cf-pane theirs ${side === 'theirs' || side === 'both' ? 'selected' : ''}`}
-                                            title="点击采用传入分支这一侧"
+                                            title={t('conflict.paneTheirsTitle')}
                                             onClick={() => choose(ci, 'theirs')}
                                         >
-                                            <div className="cf-pane-label">传入 · {b.theirsLabel || 'theirs'}</div>
+                                            <div className="cf-pane-label">{t('conflict.paneTheirs', {label: b.theirsLabel || 'theirs'})}</div>
                                             <pre>{renderLines(b.theirsLines)}</pre>
                                         </div>
                                     </div>
                                     {baseOnly && (
                                         <div className="cf-base">
-                                            <div className="cf-pane-label">共同祖先（参考 / 可选“基准”采用）</div>
+                                            <div className="cf-pane-label">{t('conflict.baseLabel')}</div>
                                             <pre>{renderLines(b.baseLines!)}</pre>
                                         </div>
                                     )}
@@ -514,12 +517,12 @@ export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props)
                         <div className="cf-manual">
                             {manualInfo !== null && !manualInfo.parsed.ok && (
                                 <div className="cf-warning">
-                                    {manualInfo.parsed.failReason ?? '冲突标记不配对'}；请删除冲突标记、保留需要的内容后保存。
+                                    {t('conflict.manualBrokenHint', {reason: manualInfo.parsed.failReason ?? t('conflict.markersUnpaired')})}
                                 </div>
                             )}
                             {manualInfo !== null && manualInfo.parsed.ok && manualInfo.markers > 0 && (
                                 <div className="cf-warning">
-                                    还有 {manualInfo.parsed.conflictCount} 处冲突标记：删除标记行、保留需要的内容后保存；若确定要保留这些标记，请再次点击“保存并暂存”。
+                                    {t('conflict.manualMarkersHint', {count: manualInfo.parsed.conflictCount})}
                                 </div>
                             )}
                             {manualInfo !== null &&
@@ -527,7 +530,7 @@ export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props)
                                 manualInfo.markers === 0 &&
                                 manualInfo.parsed.conflictCount === 0 && (
                                     <div className="cf-warning">
-                                        内容里已没有冲突标记；确认无误后保存并暂存即可。
+                                        {t('conflict.manualCleanHint')}
                                     </div>
                                 )}
                             <textarea
@@ -543,21 +546,21 @@ export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props)
                     )}
                 </div>
                 <div className="modal-actions">
-                    <button onClick={onClose}>取消</button>
+                    <button onClick={onClose}>{t('common.cancel')}</button>
                     {structured && (
                         <button
                             onClick={startManual}
-                            title="显示两侧完整内容与冲突标记，手动编辑最终结果"
+                            title={t('conflict.manualAllTitle')}
                         >
-                            手动编辑全部
+                            {t('conflict.manualAll')}
                         </button>
                     )}
                     {manual && canBackToStructured && (
                         <button
                             onClick={backToStructured}
-                            title="回到逐块选择模式；内容未修改时，之前的逐块选择结果仍保留"
+                            title={t('conflict.backToStructuredTitle')}
                         >
-                            返回逐块选择
+                            {t('conflict.backToStructured')}
                         </button>
                     )}
                     <button
@@ -570,8 +573,8 @@ export function ConflictResolveDialog({repoPath, path, onClose, onSaved}: Props)
                 </div>
                 <p className="cf-hint">
                     {structured
-                        ? '“保存并暂存”会把最终内容写入工作区文件并加入暂存区（标记为已解决）。'
-                        : '手动编辑显示两侧完整内容：删除冲突标记和不需要的内容后保存并暂存。'}
+                        ? t('conflict.hintStructured')
+                        : t('conflict.hintManual')}
                 </p>
             </div>
         </div>

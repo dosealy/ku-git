@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {Events} from '@wailsio/runtime';
+import {useTranslation} from 'react-i18next';
 import {CancelAuthPrompt, SubmitAuthCredential} from '../../../bindings/kugit/internal/service/reposervice';
 import {toast} from '../../state/toastStore';
 
@@ -32,6 +33,7 @@ interface PromptState {
 // 挂起重试是后端在原服务调用内部循环实现的，所以这里的"重试"并不
 // 直接重发命令，只负责提供凭据。
 export function AuthPrompt() {
+    const {t} = useTranslation();
     const [prompt, setPrompt] = useState<PromptState | null>(null);
     const [busy, setBusy] = useState(false);
     // 最近一次"重试"提交的 host：紧接着的同 host 失败 = 凭据被拒。
@@ -46,8 +48,11 @@ export function AuthPrompt() {
             if (evt.ssh) {
                 if (evt.host && seenSSHRef.current.has(evt.host)) return;
                 if (evt.host) seenSSHRef.current.add(evt.host);
-                const where = evt.host ? `（${evt.host}）` : '';
-                toast.info(`SSH 认证失败${where}：请到 工具 -> 凭据与 SSH 密钥 生成密钥并把公钥添加到服务器`);
+                toast.info(
+                    evt.host
+                        ? t('auth.sshFailedGuideHost', {host: evt.host})
+                        : t('auth.sshFailedGuide')
+                );
                 return;
             }
             const host = evt.host ?? '';
@@ -63,7 +68,7 @@ export function AuthPrompt() {
                 rejected,
             }));
         });
-    }, []);
+    }, [t]);
 
     const submit = async () => {
         if (!prompt) return;
@@ -104,47 +109,46 @@ export function AuthPrompt() {
         <div className="modal-overlay">
             <div className="modal auth-prompt-modal">
                 <div className="modal-head">
-                    <h3>需要认证</h3>
+                    <h3>{t('auth.required')}</h3>
                 </div>
                 <div className="modal-form">
                     {prompt.rejected ? (
-                        <p className="modal-hint auth-rejected">服务器拒绝了刚才输入的凭据，请检查用户名和密码。</p>
+                        <p className="modal-hint auth-rejected">{t('auth.rejectedHint')}</p>
                     ) : (
                         <p className="modal-hint">
-                            git 无法完成认证。填写后点击重试，将自动继续刚才的操作；成功后凭据会被记住。
-                            企业 GitLab 若开启了两步验证，请在此使用个人访问令牌（PAT）代替登录密码。
+                            {t('auth.hint')}
                         </p>
                     )}
-                    <label className="modal-label">主机</label>
+                    <label className="modal-label">{t('auth.host')}</label>
                     <input
                         autoFocus
                         value={prompt.host}
-                        placeholder="例如 gitlab.com"
+                        placeholder={t('auth.hostPlaceholder')}
                         onChange={(e) => setPrompt({...prompt, host: e.target.value})}
                     />
-                    <label className="modal-label">用户名</label>
+                    <label className="modal-label">{t('auth.username')}</label>
                     <input
                         value={prompt.username}
-                        placeholder="登录用户名"
+                        placeholder={t('auth.usernamePlaceholder')}
                         onChange={(e) => setPrompt({...prompt, username: e.target.value})}
                     />
-                    <label className="modal-label">密码 / 访问令牌</label>
+                    <label className="modal-label">{t('auth.passwordOrToken')}</label>
                     <input
                         type="password"
                         value={prompt.password}
-                        placeholder="密码或 PAT（本地加密存储）"
+                        placeholder={t('auth.passwordPlaceholder')}
                         onChange={(e) => setPrompt({...prompt, password: e.target.value})}
                         onKeyDown={(e) => e.key === 'Enter' && canSubmit && !busy && void submit()}
                     />
-                    <pre className="detail auth-prompt-stderr" title="失败详情">{prompt.message}</pre>
+                    <pre className="detail auth-prompt-stderr" title={t('auth.failureDetails')}>{prompt.message}</pre>
                 </div>
                 <div className="modal-actions">
                     <div className="modal-actions-spacer" />
                     <button disabled={busy} onClick={() => void cancel()}>
-                        取消
+                        {t('common.cancel')}
                     </button>
                     <button className="primary-btn" disabled={busy || !canSubmit} onClick={() => void submit()}>
-                        重试
+                        {t('common.retry')}
                     </button>
                 </div>
             </div>

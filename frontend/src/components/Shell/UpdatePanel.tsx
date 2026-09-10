@@ -1,178 +1,79 @@
-import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Events} from '@wailsio/runtime';
-import {
-    ApplyUpdate,
-    CheckUpdate,
-    DownloadUpdate,
-} from '../../../bindings/kugit/internal/service/reposervice';
-import type * as updater from '../../../bindings/kugit/internal/updater/models';
+import {useUpdateStore} from '../../state/updateStore';
 
-type Phase =
-    | {kind: 'idle'}
-    | {kind: 'checking'}
-    | {kind: 'up-to-date'}
-    | {kind: 'available'; info: updater.UpdateInfo}
-    | {kind: 'downloading'; info: updater.UpdateInfo; written: number; total: number}
-    | {kind: 'downloaded'; info: updater.UpdateInfo; localPath: string}
-    | {kind: 'applying'}
-    | {kind: 'error'};
-
-function formatBytes(n: number): string {
-    if (n <= 0) return '0 B';
-    if (n < 1024) return `${n} B`;
-    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-    if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
-    return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
-}
-
+// 关于页内的紧凑更新面板：与状态栏角标/更新弹框共享同一个权威状态行，
+// 所以在这里下载到一半关掉关于页再打开，按钮状态不会"失忆"。
 export function UpdatePanel() {
     const {t} = useTranslation();
-    const [phase, setPhase] = useState<Phase>({kind: 'idle'});
+    const status = useUpdateStore((s) => s.status);
+    const latest = useUpdateStore((s) => s.latest);
+    const written = useUpdateStore((s) => s.written);
+    const total = useUpdateStore((s) => s.total);
+    const error = useUpdateStore((s) => s.error);
+    const checking = useUpdateStore((s) => s.checking);
+    const checkError = useUpdateStore((s) => s.checkError);
+    const applying = useUpdateStore((s) => s.applying);
+    const applyError = useUpdateStore((s) => s.applyError);
+    const checkNow = useUpdateStore((s) => s.checkNow);
+    const download = useUpdateStore((s) => s.download);
+    const cancel = useUpdateStore((s) => s.cancel);
+    const apply = useUpdateStore((s) => s.apply);
 
-    useEffect(() => {
-        return Events.On('update:progress', (ev) => {
-            const p = ev.data as {written: number; total: number};
-            setPhase((prev) => {
-                if (prev.kind !== 'downloading') return prev;
-                return {...prev, written: p.written, total: p.total};
-            });
-        });
-    }, []);
+    const pct = total > 0 ? Math.min(100, Math.round((written / total) * 100)) : 0;
+    const busy = checking || status === 'downloading' || applying;
 
-    const check = async () => {
-        setPhase({kind: 'checking'});
-        try {
-            const res = await CheckUpdate();
-            if (res && res.hasUpdate && res.info) {
-                setPhase({kind: 'available', info: res.info});
-            } else {
-                setPhase({kind: 'up-to-date'});
-            }
-        } catch (e) {
-            console.error(e);
-            setPhase({kind: 'error'});
-        }
-    };
-
-    const download = async () => {
-        if (phase.kind !== 'available' && phase.kind !== 'downloading') return;
-        const info = phase.info;
-        setPhase({kind: 'downloading', info, written: 0, total: info.size || 0});
-        try {
-            const localPath = await DownloadUpdate(info);
-            setPhase({kind: 'downloaded', info, localPath});
-        } catch (e) {
-            console.error(e);
-            setPhase({kind: 'error'});
-        }
-    };
-
-    const apply = async () => {
-        if (phase.kind !== 'downloaded') return;
-        const {localPath, info} = phase;
-        setPhase({kind: 'applying'});
-        try {
-            await ApplyUpdate(localPath, info);
-        } catch (e) {
-            console.error(e);
-            setPhase({kind: 'error'});
-        }
-    };
-
-    const skip = () => {
-        if (phase.kind !== 'available') return;
-        try {
-            localStorage.setItem('kugit.skipped-version', phase.info.version);
-        } catch {
-            // ignore
-        }
-        setPhase({kind: 'up-to-date'});
-    };
-
-    if (phase.kind === 'idle') {
-        return (
-            <div className="update-panel">
-                <button onClick={check} className="primary-btn">{t('update.check')}</button>
-            </div>
-        );
-    }
-    if (phase.kind === 'checking') {
-        return (
-            <div className="update-panel">
-                <p className="update-status">{t('update.checking')}</p>
-            </div>
-        );
-    }
-    if (phase.kind === 'up-to-date') {
-        return (
-            <div className="update-panel">
-                <p className="update-status update-status-ok">{t('update.upToDate')}</p>
-            </div>
-        );
-    }
-    if (phase.kind === 'available') {
-        return (
-            <div className="update-panel">
-                <div className="update-row">
-                    <span className="update-label">{t('update.available')}</span>
-                    <span className="update-value">v{phase.info.version}</span>
-                </div>
-                {phase.info.releaseNotes && (
-                    <pre className="update-notes">{phase.info.releaseNotes}</pre>
-                )}
-                <p className="update-size">{t('update.size', {size: formatBytes(phase.info.size)})}</p>
-                <div className="update-actions">
-                    <button onClick={download} className="primary-btn">
-                        {t('update.download')}
-                    </button>
-                    <button onClick={skip}>{t('update.later')}</button>
-                </div>
-            </div>
-        );
-    }
-    if (phase.kind === 'downloading') {
-        const pct = phase.total > 0 ? Math.min(100, Math.round((phase.written / phase.total) * 100)) : 0;
-        return (
-            <div className="update-panel">
-                <p className="update-status">
-                    {t('update.downloading')} {formatBytes(phase.written)} / {formatBytes(phase.total)}
-                </p>
-                <div className="update-progress">
-                    <div className="update-progress-bar" style={{width: `${pct}%`}} />
-                </div>
-            </div>
-        );
-    }
-    if (phase.kind === 'downloaded') {
-        return (
-            <div className="update-panel">
-                <div className="update-row">
-                    <span className="update-label">{t('update.available')}</span>
-                    <span className="update-value">v{phase.info.version}</span>
-                </div>
-                <p className="update-status update-status-ok">{t('update.ready')}</p>
-                <div className="update-actions">
-                    <button onClick={apply} className="primary-btn">
-                        {t('update.apply')}
-                    </button>
-                </div>
-            </div>
-        );
-    }
-    if (phase.kind === 'applying') {
-        return (
-            <div className="update-panel">
-                <p className="update-status">{t('update.applying')}</p>
-            </div>
-        );
-    }
     return (
         <div className="update-panel">
-            <p className="update-status update-status-error">
-                {t('update.error')}
-                <span className="update-retry" onClick={check}>{t('common.retry')}</span>
-            </p>
+            <div className="update-panel-row">
+                <button disabled={busy} onClick={() => void checkNow()}>
+                    {checking ? t('update.checking') : t('update.check')}
+                </button>
+            </div>
+            {checkError && (
+                <div className="update-error-banner">{t('update.checkFailed', {error: checkError})}</div>
+            )}
+            {status === 'checked' && (
+                <div className="update-status-banner">
+                    <span>
+                        {t('update.available')} · v{latest}
+                    </span>
+                    <button className="primary-btn" onClick={() => void download()}>
+                        {t('update.actionUpdate')}
+                    </button>
+                </div>
+            )}
+            {status === 'downloading' && (
+                <div className="update-status-banner">
+                    <div className="update-progress-wrap">
+                        <div className="update-progress-bar">
+                            <div className="update-progress-fill" style={{width: `${pct}%`}} />
+                        </div>
+                        <span className="update-progress-pct">{pct}%</span>
+                    </div>
+                    <button onClick={() => void cancel()}>{t('update.actionCancel')}</button>
+                </div>
+            )}
+            {status === 'ready' && (
+                <>
+                    <div className="update-status-banner">
+                        <span>{t('update.ready')}</span>
+                        <button className="primary-btn" disabled={applying} onClick={() => void apply()}>
+                            {applying ? t('update.applying') : t('update.actionInstall')}
+                        </button>
+                    </div>
+                    {applyError && (
+                        <div className="update-error-banner">{t('update.applyFailed', {error: applyError})}</div>
+                    )}
+                </>
+            )}
+            {status === 'failed' && (
+                <div className="update-status-banner update-status-failed">
+                    <span>{t('update.failedDetail', {error})}</span>
+                    <button className="primary-btn" onClick={() => void download()}>
+                        {t('update.actionRetry')}
+                    </button>
+                </div>
+            )}
         </div>
     );
 }

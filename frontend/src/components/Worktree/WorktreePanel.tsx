@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
 import {ListWorktrees, RemoveWorktree} from '../../../bindings/kugit/internal/service/reposervice';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
@@ -14,6 +15,7 @@ function shortRef(ref: string): string {
 // 支持移除；"新建工作树"通过弹框完成（分支下拉 + 目录名）。与仓库树
 // 右键的"工作树"入口联动。
 export function WorktreePanel() {
+    const {t} = useTranslation();
     const repoPath = useActiveRepoStore((s) => s.repoPath);
     const bumpRefresh = useActiveRepoStore((s) => s.bumpRefresh);
     const log = useActivityLogStore((s) => s.log);
@@ -44,7 +46,7 @@ export function WorktreePanel() {
         setError(null);
         try {
             await RemoveWorktree(repoPath, path);
-            log('已移除工作树');
+            log(t('worktree.removed'));
             reload(repoPath);
             bumpRefresh();
         } catch (err) {
@@ -55,7 +57,7 @@ export function WorktreePanel() {
     };
 
     if (!repoPath) {
-        return <div className="panel empty-hint">请先在左侧"仓库"面板选择一个仓库</div>;
+        return <div className="panel empty-hint">{t('worktree.noRepo')}</div>;
     }
 
     return (
@@ -63,12 +65,12 @@ export function WorktreePanel() {
             <div className="panel-body">
                 <div className="panel-toolbar">
                     <button className="primary-btn" onClick={() => setCreating(true)}>
-                        新建工作树…
+                        {t('worktree.newWorktree')}
                     </button>
                 </div>
                 {error && <pre className="detail">{error}</pre>}
                 {worktrees === null ? (
-                    <p className="modal-hint">加载中…</p>
+                    <p className="modal-hint">{t('common.loading')}</p>
                 ) : (
                     <ul className="worktree-list">
                         {worktrees.map((w) => (
@@ -76,13 +78,13 @@ export function WorktreePanel() {
                                 <span className="wt-info">
                                     <span className="wt-path">{w.path}</span>
                                     <span className="wt-branch">
-                                        {w.bare ? '（bare）' : w.detached ? '（分离 HEAD）' : shortRef(w.branch)}
-                                        {w.isMain ? ' · 主工作树' : ''}
+                                        {w.bare ? t('worktree.bare') : w.detached ? t('worktree.detached') : shortRef(w.branch)}
+                                        {w.isMain ? t('worktree.mainSuffix') : ''}
                                     </span>
                                 </span>
                                 {!w.isMain && !w.bare && (
                                     <button disabled={busy} onClick={() => void remove(w.path)}>
-                                        移除
+                                        {t('worktree.remove')}
                                     </button>
                                 )}
                             </li>

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"kugit/internal/i18n"
 )
 
 // Clone runs `git clone --progress <url> <parentDir>/<name>` with the
@@ -29,23 +31,23 @@ func (r *Runner) Clone(ctx context.Context, parentDir, url, name, branch string,
 		return err
 	}
 	if branch != "" {
-		if err := validateRefArg("分支名", branch); err != nil {
+		if err := validateRefArg("branch name", branch); err != nil {
 			return err
 		}
 	}
 	if depth < 0 {
-		return fmt.Errorf("克隆深度不能为负数")
+		return i18n.New("git.clone.depth_negative")
 	}
 	if name == "" {
 		name = DeriveCloneName(url)
 	}
 	if name == "" {
-		return fmt.Errorf("无法从 URL 推导文件夹名称，请手动填写文件夹名称")
+		return i18n.New("git.clone.name_derive_failed")
 	}
 	// The field is a folder *name*, not a path: separators or dot-dots
 	// would silently escape the chosen parent directory.
 	if strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
-		return fmt.Errorf("文件夹名称不能包含路径分隔符")
+		return i18n.New("git.clone.name_invalid")
 	}
 	args := []string{"clone", "--progress"}
 	if recursive {

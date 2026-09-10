@@ -425,7 +425,7 @@ func (s *RepoService) withAuthRetry(op func() error) error {
 			if s.ctx != nil && s.ctx.Err() != nil {
 				return err // app shutting down: keep the raw error
 			}
-			return fmt.Errorf("已取消认证: %w", err)
+			return i18n.New("service.credential.cancelled").WithCause(err)
 		}
 	}
 }
@@ -713,7 +713,7 @@ type AddRepoOutcome struct {
 // on cancel. When the directory is not a git repo yet, the outcome carries
 // NotGit=true + Dir so the UI can offer to initialize it.
 func (s *RepoService) AddRepositoryDialog(groupID string) (*AddRepoOutcome, error) {
-	dir, err := s.pickDir("选择 Git 仓库目录")
+	dir, err := s.pickDir("Select a Git repository folder")
 	if err != nil {
 		return nil, err
 	}
@@ -775,17 +775,17 @@ func (s *RepoService) OpenInExplorer(dir string) error {
 func (s *RepoService) resolveRepoLocalDir(dir string) (string, error) {
 	abs, err := filepath.Abs(filepath.Clean(dir))
 	if err != nil {
-		return "", fmt.Errorf("非法路径: %w", err)
+		return "", i18n.Newf("service.explorer.invalid_path", err, "")
 	}
 	if strings.HasPrefix(abs, `\\`) || strings.HasPrefix(abs, `//`) {
-		return "", fmt.Errorf("不支持网络路径 (UNC)")
+		return "", i18n.New("service.explorer.unc_unsupported")
 	}
 	fi, err := os.Stat(abs)
 	if err != nil {
-		return "", fmt.Errorf("目录不存在: %w", err)
+		return "", i18n.Newf("service.explorer.dir_missing", err, "")
 	}
 	if !fi.IsDir() {
-		return "", fmt.Errorf("不是目录")
+		return "", i18n.New("service.explorer.not_a_dir")
 	}
 	for _, r := range s.state.Repos {
 		root, err := filepath.Abs(filepath.Clean(r.Path))
@@ -796,7 +796,7 @@ func (s *RepoService) resolveRepoLocalDir(dir string) (string, error) {
 			return abs, nil
 		}
 	}
-	return "", fmt.Errorf("路径不在任何已登记的仓库内")
+	return "", i18n.New("service.explorer.outside_repos")
 }
 
 // pathWithin reports whether target is root itself or nested under it,
@@ -908,7 +908,7 @@ func (s *RepoService) ReadSSHPublicKey(name string) (string, error) {
 	// name 来自列表项，但这里仍按文件名 basename 处理，防路径注入。
 	data, err := os.ReadFile(filepath.Join(dir, filepath.Base(name)+".pub"))
 	if err != nil {
-		return "", fmt.Errorf("读取公钥失败: %w", err)
+		return "", i18n.Newf("service.ssh.read_pub_failed", err, "")
 	}
 	return string(data), nil
 }
@@ -921,7 +921,7 @@ func (s *RepoService) GenerateSSHKey(name, comment, passphrase string) (string, 
 		name = "id_ed25519_kugit"
 	}
 	if strings.ContainsAny(name, `/\:`) || strings.HasPrefix(name, ".") {
-		return "", fmt.Errorf("密钥名称不能包含路径分隔符")
+		return "", i18n.New("service.ssh.name_invalid")
 	}
 	dir, err := sshDir()
 	if err != nil {
@@ -932,7 +932,7 @@ func (s *RepoService) GenerateSSHKey(name, comment, passphrase string) (string, 
 	}
 	keyPath := filepath.Join(dir, name)
 	if fileExists(keyPath) {
-		return "", fmt.Errorf("已存在同名密钥: %s", name)
+		return "", i18n.New("service.ssh.key_exists").WithCause(errors.New(name))
 	}
 
 	bin, err := findSSHKeygen()
@@ -943,7 +943,7 @@ func (s *RepoService) GenerateSSHKey(name, comment, passphrase string) (string, 
 	// 口令中的特殊字符不会被二次解释。
 	out, err := exec.Command(bin, "-t", "ed25519", "-C", comment, "-f", keyPath, "-N", passphrase).CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("ssh-keygen 失败: %s", strings.TrimSpace(string(out)))
+		return "", i18n.New("service.ssh.keygen_failed").WithCause(errors.New(strings.TrimSpace(string(out))))
 	}
 	pub, err := os.ReadFile(keyPath + ".pub")
 	if err != nil {
@@ -961,7 +961,7 @@ func findSSHKeygen() (string, error) {
 	}
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
-		return "", fmt.Errorf("未找到 ssh-keygen，且无法定位 git 安装目录")
+		return "", i18n.New("service.ssh.keygen_no_git")
 	}
 	gitPath, _ = filepath.Abs(gitPath)
 	// C:/Program Files/Git/cmd/git.exe -> C:/Program Files/Git
@@ -980,7 +980,7 @@ func findSSHKeygen() (string, error) {
 			}
 		}
 	}
-	return "", fmt.Errorf("未找到 ssh-keygen（PATH 与 git 安装目录中都没有）")
+	return "", i18n.New("service.ssh.keygen_not_found")
 }
 
 func fileExists(path string) bool {
@@ -1725,20 +1725,41 @@ func (s *RepoService) PullTrackingBranch(repoPath, remote, localBranch, remoteBr
 }
 
 // Push runs `git push --progress` for the current branch to its upstream.
+// Before the superproject push runs, submodules whose gitlink changes and
+// are not on their own remote yet get the containing branch pushed there
+// first (git's --recurse-submodules=on-demand behaviour).
 func (s *RepoService) Push(repoPath string) error {
 	return s.withAuthRetry(func() error {
+		// on-demand 式子模块处理：本次推送若改变了子模块指针，先把对应提交
+		// 自动推到子模块自己的远端，再推父仓库，避免远端拉不到子模块提交。
+		if err := s.runner.PushSubmodulesOnDemand(context.Background(), repoPath, "HEAD", "@{u}", func(line string) { s.emitProgress("push", line) }); err != nil {
+			return err
+		}
 		return s.runner.Push(context.Background(), repoPath, func(line string) { s.emitProgress("push", line) })
 	})
 }
 
-// PushBranch runs `git push <remote> <localBranch> --progress`, pushing
-// the given local branch (not necessarily HEAD) to the chosen remote.
-// Streaming progress is emitted on "git:progress" with op="push", the
-// same channel the toolbar's "Push" button uses, so a single uniform
-// progress event source feeds the status bar and the output drawer.
-func (s *RepoService) PushBranch(repoPath, remote, localBranch string) error {
+// PushBranch runs `git push <remote> <refspec> --progress`, pushing the
+// given refspec ("local[:remote]"; the remote side defaults to the local
+// name) to the chosen remote. Before the superproject push runs,
+// submodules whose gitlink changes and are not on their own remote yet
+// get the containing branch pushed there first (git's
+// --recurse-submodules=on-demand behaviour). Streaming progress is
+// emitted on "git:progress" with op="push", the same channel the
+// toolbar's "Push" button uses, so a single uniform progress event source
+// feeds the status bar and the output drawer.
+func (s *RepoService) PushBranch(repoPath, remote, refspec string) error {
 	return s.withAuthRetry(func() error {
-		return s.runner.PushBranch(context.Background(), repoPath, remote, localBranch, func(line string) { s.emitProgress("push", line) })
+		// 解析 refspec 得到本地与远端分支名，推断子模块 gitlink 的对比基线；
+		// 远端分支尚不存在时 ls-tree 失败，按“全部 gitlink 均待校验”兜底。
+		head, remoteBranch, found := strings.Cut(refspec, ":")
+		if !found || remoteBranch == "" {
+			remoteBranch = head
+		}
+		if err := s.runner.PushSubmodulesOnDemand(context.Background(), repoPath, head, remote+"/"+remoteBranch, func(line string) { s.emitProgress("push", line) }); err != nil {
+			return err
+		}
+		return s.runner.PushBranch(context.Background(), repoPath, remote, refspec, func(line string) { s.emitProgress("push", line) })
 	})
 }
 

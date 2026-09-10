@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {ReadGitignore, WriteGitignore} from '../../../bindings/kugit/internal/service/reposervice';
 
 // .gitignore 编辑弹窗：纯文本编辑 + 保存。读取当前内容作为初始值，
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export function GitignoreDialog({repoPath, onClose, onSaved}: Props) {
+    const {t} = useTranslation();
     const [content, setContent] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
@@ -39,25 +41,25 @@ export function GitignoreDialog({repoPath, onClose, onSaved}: Props) {
     return (
         <div className="modal-overlay">
             <div className="modal gitignore-modal" onClick={(e) => e.stopPropagation()}>
-                <h3>编辑 .gitignore</h3>
+                <h3>{t('gitignore.title')}</h3>
                 {error && <pre className="detail">{error}</pre>}
                 {loading ? (
-                    <p className="modal-hint">加载中…</p>
+                    <p className="modal-hint">{t('common.loading')}</p>
                 ) : (
                     <textarea
                         className="gitignore-editor"
                         value={content}
                         onChange={(e) => setContent(e.target.value)}
                         spellCheck={false}
-                        placeholder="# 每行一条忽略规则"
+                        placeholder={t('gitignore.placeholder')}
                     />
                 )}
                 <div className="modal-actions">
                     <button onClick={onClose} disabled={saving}>
-                        取消
+                        {t('common.cancel')}
                     </button>
                     <button className="primary-btn" onClick={() => void save()} disabled={saving || loading}>
-                        {saving ? '保存中…' : '保存'}
+                        {saving ? t('gitignore.saving') : t('common.save')}
                     </button>
                 </div>
             </div>

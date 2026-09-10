@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
 import type * as service from '../../../bindings/kugit/internal/service/models';
 import {
@@ -37,6 +38,7 @@ import {ConfirmDialog} from '../Shell/ConfirmDialog';
 import {ContextMenu, type ContextMenuItem} from '../Shell/ContextMenu';
 import {PushToRemoteDialog} from '../Shell/PushToRemoteDialog';
 import {RemoteBranchPicker} from '../Shell/RemoteBranchPicker';
+import i18n from '../../i18n';
 
 interface DeleteConfirmState {
     branch: string;
@@ -82,13 +84,14 @@ function formatStashDate(iso: string): string {
     if (Number.isNaN(t)) return '';
     const diff = Date.now() - t;
     const minute = 60_000;
-    if (diff < minute) return '刚刚';
-    if (diff < 60 * minute) return `${Math.floor(diff / minute)} 分钟前`;
-    if (diff < 24 * 60 * minute) return `${Math.floor(diff / (60 * minute))} 小时前`;
+    if (diff < minute) return i18n.t('branchtree.justNow');
+    if (diff < 60 * minute) return i18n.t('branchtree.minutesAgo', {count: Math.floor(diff / minute)});
+    if (diff < 24 * 60 * minute) return i18n.t('branchtree.hoursAgo', {count: Math.floor(diff / (60 * minute))});
     return new Date(t).toLocaleDateString('zh-CN', {month: '2-digit', day: '2-digit'});
 }
 
 export function BranchTreePanel() {
+    const {t} = useTranslation();
     const repoPath = useActiveRepoStore((s) => s.repoPath);
     const updateSummary = useActiveRepoStore((s) => s.updateSummary);
     const refreshToken = useActiveRepoStore((s) => s.refreshToken);
@@ -179,7 +182,7 @@ export function BranchTreePanel() {
         try {
             const summary = await Checkout(repoPath, branch);
             if (summary) updateSummary(summary);
-            log(`已切换到分支 ${branch}`);
+            log(t('branchtree.checkedOutBranch', {branch}));
             refresh();
         } catch (err) {
             toast.error(String(err));
@@ -196,7 +199,7 @@ export function BranchTreePanel() {
         try {
             const result = await CreateBranch(repoPath, newBranchName.trim(), '');
             setBranches(result);
-            log(`已新建分支 ${newBranchName.trim()}`);
+            log(t('branchtree.createdBranch', {branch: newBranchName.trim()}));
             setNewBranchName('');
             setCreating(false);
         } catch (err) {
@@ -212,7 +215,7 @@ export function BranchTreePanel() {
         try {
             const result = await RenameBranch(repoPath, oldName, renameValue.trim());
             setBranches(result);
-            log(`已将分支 ${oldName} 重命名为 ${renameValue.trim()}`);
+            log(t('branchtree.renamedBranch', {oldName, newName: renameValue.trim()}));
         } catch (err) {
             toast.error(String(err));
         }
@@ -230,7 +233,7 @@ export function BranchTreePanel() {
         try {
             const result = await DeleteBranch(repoPath, branch, force);
             setBranches(result);
-            log(`已删除分支 ${branch}`);
+            log(t('branchtree.deletedBranch', {branch}));
             setDeleteConfirm(null);
         } catch (err) {
             const message = String(err);
@@ -249,7 +252,7 @@ export function BranchTreePanel() {
         setMergeConfirm(null);
         try {
             await Merge(repoPath, branch);
-            log(`已将 ${branch} 合并到当前分支`);
+            log(t('branchtree.mergedToCurrent', {branch}));
             refresh();
             bumpRefresh();
         } catch (err) {
@@ -269,12 +272,12 @@ export function BranchTreePanel() {
         setRebaseConfirm(null);
         try {
             await Rebase(repoPath, branch);
-            log(`已将当前分支变基到 ${branch}`);
+            log(t('branchtree.rebasedTo', {branch}));
             refresh();
             bumpRefresh();
         } catch (err) {
             toast.error(String(err));
-            log(`变基中断：请解决冲突后在命令行执行 git rebase --continue，或 git rebase --abort 放弃`);
+            log(t('branchtree.rebaseInterrupted'));
             bumpRefresh();
         }
     };
@@ -285,7 +288,7 @@ export function BranchTreePanel() {
         try {
             const summary = await CheckoutRemote(repoPath, ref);
             if (summary) updateSummary(summary);
-            log(`已检出远程分支 ${ref}`);
+            log(t('branchtree.checkedOutRemoteBranch', {ref}));
             refresh();
         } catch (err) {
             toast.error(String(err));
@@ -296,7 +299,7 @@ export function BranchTreePanel() {
         if (!repoPath) return;
         try {
             await PullBranch(repoPath, remote, branch);
-            log(`已拉取 ${remote}/${branch}`);
+            log(t('branchtree.pulledRef', {ref: `${remote}/${branch}`}));
             refresh();
             bumpRefresh();
         } catch (err) {
@@ -325,9 +328,9 @@ export function BranchTreePanel() {
     const menuItems = (branch: string, hasUpstream: boolean, isHead: boolean): ContextMenuItem[] => {
         const items: ContextMenuItem[] = [
             {
-                label: '切换',
+                label: t('branch.switch'),
                 disabled: isHead,
-                title: isHead ? '已是当前分支' : `切换到 ${branch}`,
+                title: isHead ? t('branchtree.alreadyCurrent') : t('branchtree.switchTo', {branch}),
                 onClick: () => {
                     setMenu(null);
                     void checkout(branch);
@@ -336,9 +339,9 @@ export function BranchTreePanel() {
             {
                 // 拉取该分支的上游：当前分支与工具栏的"拉取"一致
                 // （git pull），其他分支用 fetch 快进更新该分支本身。
-                label: '拉取',
+                label: t('toolbar.pullVerb'),
                 disabled: !hasUpstream,
-                title: hasUpstream ? '从上游分支拉取' : '请先为该分支设置追踪分支',
+                title: hasUpstream ? t('branchtree.pullFromUpstream') : t('branchtree.needTrackingFirst'),
                 onClick: () => {
                     setMenu(null);
                     void pullFromUpstream(branch);
@@ -348,9 +351,11 @@ export function BranchTreePanel() {
                 // 推送到该分支的上游（"origin/main" 中的 origin）。只有
                 // 设置了上游追踪的分支才允许直接推，否则走"推送到…"
                 // 让用户先选一个 remote/远端分支。
-                label: '推送',
+                label: t('toolbar.pushVerb'),
                 disabled: !hasUpstream,
-                title: hasUpstream ? '推送到当前的上游分支' : '请先为该分支设置追踪分支，或使用"推送到…"',
+                title: hasUpstream
+                    ? t('branchtree.pushToUpstreamTitle')
+                    : t('branchtree.needTrackingOrPushTo'),
                 onClick: () => {
                     setMenu(null);
                     void pushToUpstream(branch);
@@ -361,46 +366,46 @@ export function BranchTreePanel() {
                 // upstream，这里也能换一个目标（例如推到一个临时
                 // review 分支）。当仓库里还没有任何 remote 时
                 // 也会被禁用。
-                label: '推送到…',
+                label: t('branchtree.pushToMenu'),
                 disabled: (remotes ?? []).length === 0,
                 title:
                     (remotes ?? []).length === 0
-                        ? '请先在远程分组里添加远程仓库'
-                        : '选择远程仓库与远端分支名后推送',
+                        ? t('branchtree.noRemotesHint')
+                        : t('branchtree.chooseRemoteToPush'),
                 onClick: () => {
                     setMenu(null);
                     setPushToRemote(branch);
                 },
             },
             {
-                label: '设置追踪分支…',
+                label: t('branchtree.setUpstreamMenu'),
                 onClick: () => setTrackingPicker(branch),
             },
         ];
         if (hasUpstream) {
             items.push({
-                label: '解除追踪分支',
+                label: t('branchtree.unsetUpstreamMenu'),
                 onClick: () => unsetUpstream(branch),
             });
         }
         items.push({
-            label: '重命名…',
+            label: t('branchtree.renameMenu'),
             onClick: () => {
                 setRenaming(branch);
                 setRenameValue(branch);
             },
         });
         items.push({
-            label: '合并到当前分支',
+            label: t('branchtree.mergeIntoCurrent'),
             onClick: () => setMergeConfirm(branch),
         });
         items.push({
-            label: '变基到此分支',
+            label: t('branchtree.rebaseOnto'),
             disabled: isHead,
-            title: isHead ? '不能对当前分支自身变基' : `把当前分支的提交变基到 ${branch}`,
+            title: isHead ? t('branchtree.cannotRebaseSelf') : t('branchtree.rebaseOntoHint', {branch}),
             onClick: () => setRebaseConfirm(branch),
         });
-        items.push({label: '删除分支…', danger: true, onClick: () => requestDelete(branch)});
+        items.push({label: t('branchtree.deleteBranchMenu'), danger: true, onClick: () => requestDelete(branch)});
         return items;
     };
 
@@ -412,9 +417,9 @@ export function BranchTreePanel() {
     const copyToClipboard = async (text: string) => {
         try {
             await navigator.clipboard.writeText(text);
-            log(`已复制到剪贴板：${text}`);
+            log(t('branchtree.copiedToClipboard', {text}));
         } catch (err) {
-            toast.error(`复制失败：${String(err)}`);
+            toast.error(t('branchtree.copyFailed', {error: String(err)}));
         }
     };
 
@@ -428,7 +433,7 @@ export function BranchTreePanel() {
         try {
             const result = await RemoveRemote(repoPath, removeRemoteConfirm);
             setRemotes(result);
-            log(`已删除远程仓库 ${removeRemoteConfirm}`);
+            log(t('branchtree.deletedRemote', {name: removeRemoteConfirm}));
             refresh();
         } catch (err) {
             toast.error(String(err));
@@ -441,7 +446,7 @@ export function BranchTreePanel() {
         try {
             const updated = await SetUpstreamToRemote(repoPath, branch, remoteBranch);
             if (updated) setBranches(updated);
-            log(`已将 ${branch} 设置为跟踪 ${remoteBranch}`);
+            log(t('branchtree.setTracking', {branch, remoteBranch}));
         } catch (err) {
             toast.error(String(err));
         }
@@ -452,7 +457,7 @@ export function BranchTreePanel() {
         try {
             const updated = await UnsetUpstreamRemote(repoPath, branch);
             if (updated) setBranches(updated);
-            log(`已解除 ${branch} 的上游追踪`);
+            log(t('branchtree.unsetTracking', {branch}));
         } catch (err) {
             toast.error(String(err));
         }
@@ -462,7 +467,7 @@ export function BranchTreePanel() {
         if (!repoPath) return;
         try {
             await FetchRemote(repoPath, remote);
-            log(`已获取 ${remote} 的最新引用`);
+            log(t('branchtree.fetchedRemote', {remote}));
             refresh();
         } catch (err) {
             toast.error(String(err));
@@ -479,7 +484,7 @@ export function BranchTreePanel() {
         if (!info || !info.upstream) return;
         const slash = info.upstream.indexOf('/');
         if (slash <= 0) {
-            toast.error(`无法从上游 "${info.upstream}" 解析出远程仓库名`);
+            toast.error(t('branchtree.cannotParseUpstream', {upstream: info.upstream}));
             return;
         }
         const remote = info.upstream.slice(0, slash);
@@ -496,7 +501,7 @@ export function BranchTreePanel() {
         if (!info || !info.upstream) return;
         const slash = info.upstream.indexOf('/');
         if (slash <= 0) {
-            toast.error(`无法从上游 "${info.upstream}" 解析出远程仓库名`);
+            toast.error(t('branchtree.cannotParseUpstream', {upstream: info.upstream}));
             return;
         }
         const remote = info.upstream.slice(0, slash);
@@ -509,7 +514,7 @@ export function BranchTreePanel() {
             } else {
                 await PullTrackingBranch(repoPath, remote, branch, remoteBranch);
             }
-            log(`已拉取 ${info.upstream}${info.isHead ? '' : ` → ${branch}`}`);
+            log(t('branchtree.pulledRef', {ref: info.upstream + (info.isHead ? '' : ` → ${branch}`)}));
             useProgressStore.getState().finish();
             refresh();
             bumpRefresh();
@@ -534,7 +539,7 @@ export function BranchTreePanel() {
             // 如果用户指定的远端分支与本地同名，可以省略 :remoteBranch；
             // 这里始终显式传 refspec 形式，覆盖"重命名远端分支"等场景。
             await PushBranch(repoPath, remote, `${localBranch}:${remoteBranch}`);
-            log(`已推送 ${localBranch} → ${remote}/${remoteBranch}`);
+            log(t('branchtree.pushedRef', {local: localBranch, remote, remoteBranch}));
             useProgressStore.getState().finish();
             refresh();
             bumpRefresh();
@@ -553,7 +558,7 @@ export function BranchTreePanel() {
         try {
             const updated = await CreateTag(repoPath, newTagName.trim(), 'HEAD', newTagMessage.trim());
             if (updated) setTags(updated);
-            log(`已创建标签 ${newTagName.trim()}`);
+            log(t('branchtree.createdTag', {tag: newTagName.trim()}));
             setNewTagName('');
             setNewTagMessage('');
             setCreatingTag(false);
@@ -568,7 +573,7 @@ export function BranchTreePanel() {
         try {
             const updated = await DeleteTag(repoPath, name);
             if (updated) setTags(updated);
-            log(`已删除标签 ${name}`);
+            log(t('branchtree.deletedTag', {tag: name}));
             setDeleteTagConfirm(null);
         } catch (err) {
             toast.error(String(err));
@@ -579,7 +584,7 @@ export function BranchTreePanel() {
         if (!repoPath) return;
         try {
             await PushTag(repoPath, remote, name);
-            log(`已将标签 ${name} 推送到 ${remote}`);
+            log(t('branchtree.pushedTag', {tag: name, remote}));
         } catch (err) {
             toast.error(String(err));
         }
@@ -592,10 +597,10 @@ export function BranchTreePanel() {
         try {
             if (pop) {
                 await StashPop(repoPath, index);
-                log(`已弹出贮藏 @{${index}}`);
+                log(t('branchtree.stashPopped', {index}));
             } else {
                 await StashApply(repoPath, index);
-                log(`已应用贮藏 @{${index}}（保留在列表中）`);
+                log(t('branchtree.stashApplied', {index}));
             }
             refresh();
             bumpRefresh();
@@ -608,7 +613,7 @@ export function BranchTreePanel() {
         if (!repoPath) return;
         try {
             await StashDrop(repoPath, index);
-            log(`已丢弃贮藏 @{${index}}`);
+            log(t('branchtree.stashDropped', {index}));
             refresh();
         } catch (err) {
             toast.error(String(err));
@@ -635,7 +640,7 @@ export function BranchTreePanel() {
     }, [tags, sortBy]);
 
     if (!repoPath) {
-        return <div className="panel branch-tree-panel empty-hint">请先在左侧"仓库"面板选择一个仓库</div>;
+        return <div className="panel branch-tree-panel empty-hint">{t('branchtree.noRepoSelected')}</div>;
     }
 
     // 这里的 error 仅指“分支数据加载失败”（refresh 的 catch）。操作失败
@@ -644,15 +649,15 @@ export function BranchTreePanel() {
     if (error) {
         return (
             <div className="panel branch-tree-panel">
-                <div className="panel-error-title">分支数据加载失败：</div>
+                <div className="panel-error-title">{t('branchtree.loadFailed')}</div>
                 <pre className="detail">{error}</pre>
-                <button onClick={refresh}>重试</button>
+                <button onClick={refresh}>{t('common.retry')}</button>
             </div>
         );
     }
 
     if (!branches || !remotes) {
-        return <div className="panel branch-tree-panel empty-hint">加载中…</div>;
+        return <div className="panel branch-tree-panel empty-hint">{t('common.loading')}</div>;
     }
 
     const remoteBranchGroups = groupRemoteBranches(branches.remote);
@@ -675,16 +680,20 @@ export function BranchTreePanel() {
                     onContextMenu={openLocalGroupMenu}
                 >
                     <span className="chev">{collapsed.has('local') ? '▸' : '▾'}</span>
-                    <span className="tree-row-main">本地</span>
+                    <span className="tree-row-main">{t('branchtree.local')}</span>
                     <button
                         className="sort-toggle-btn"
-                        title={sortBy === 'name' ? '当前：按名称排序。点击切换为按日期' : '当前：按日期排序。点击切换为按名称'}
+                        title={
+                            sortBy === 'name'
+                                ? t('branchtree.sortByNameTitle')
+                                : t('branchtree.sortByDateTitle')
+                        }
                         onClick={(e) => {
                             e.stopPropagation();
                             toggleSort();
                         }}
                     >
-                        {sortBy === 'name' ? 'A-Z' : '时间'}
+                        {sortBy === 'name' ? 'A-Z' : t('branchtree.sortByDate')}
                     </button>
                 </div>
                 {!collapsed.has('local') && (
@@ -716,10 +725,10 @@ export function BranchTreePanel() {
                                     onContextMenu={(e) => openMenu(e, b.name)}
                                     title={
                                         b.isHead
-                                            ? '当前分支（无法作为合并源）'
+                                            ? t('branchtree.currentBranchNoMerge')
                                             : selectedBranch?.name === b.name && !selectedBranch.remote
-                                            ? '已选为合并源（点击工具栏的 Merge 即可发起）'
-                                            : `单击选为合并源；双击切换到 ${b.name}`
+                                            ? t('branchtree.selectedAsMergeSource')
+                                            : t('branchtree.clickToSelectMergeSource', {branch: b.name})
                                     }
                                 >
                                     <span className="chev" />
@@ -731,8 +740,12 @@ export function BranchTreePanel() {
                                             }`}
                                             title={
                                                 b.ahead === 0 && b.behind === 0
-                                                    ? `与 ${b.upstream} 一致`
-                                                    : `相对 ${b.upstream}：领先 ${b.ahead}，落后 ${b.behind}`
+                                                    ? t('branchtree.inSyncWith', {upstream: b.upstream})
+                                                    : t('branchtree.aheadBehindOf', {
+                                                          upstream: b.upstream,
+                                                          ahead: b.ahead,
+                                                          behind: b.behind,
+                                                      })
                                             }
                                         >
                                             {aheadBehindText(b.ahead, b.behind)}
@@ -740,11 +753,11 @@ export function BranchTreePanel() {
                                     )}
                                     {b.upstream && <span className="branch-upstream">{b.upstream}</span>}
                                     {b.isHead && <span className="branch-badge">HEAD</span>}
-                                    {checkingOut === b.name && <span className="branch-badge">切换中…</span>}
+                                    {checkingOut === b.name && <span className="branch-badge">{t('branchtree.switchingBadge')}</span>}
                                 </li>
                             )
                         )}
-                        {branches.local.length === 0 && <li className="tree-row empty">无本地分支</li>}
+                        {branches.local.length === 0 && <li className="tree-row empty">{t('branchtree.noLocalBranches')}</li>}
                     </ul>
                 )}
 
@@ -775,8 +788,8 @@ export function BranchTreePanel() {
                                                     onContextMenu={(e) => openRemoteBranchMenu(e, r.name, branchName)}
                                                     title={
                                                         isSelected
-                                                            ? '已选为合并源（点击工具栏的 Merge 即可发起）'
-                                                            : '单击选为合并源'
+                                                            ? t('branchtree.selectedAsMergeSource')
+                                                            : t('branchtree.clickToSelectMergeSourceOnly')
                                                     }
                                                 >
                                                     <span className="chev" />
@@ -785,7 +798,7 @@ export function BranchTreePanel() {
                                             );
                                         })}
                                         {(remoteBranchGroups.get(r.name) ?? []).length === 0 && (
-                                            <li className="tree-row empty">（尚无分支，试试"获取"）</li>
+                                            <li className="tree-row empty">{t('branchtree.emptyRemoteBranches')}</li>
                                         )}
                                     </ul>
                                 )}
@@ -796,20 +809,24 @@ export function BranchTreePanel() {
 
                 <div className="tree-row tree-group-header" onClick={() => toggleCollapse('tag')}>
                     <span className="chev">{collapsed.has('tag') ? '▸' : '▾'}</span>
-                    <span className="tree-row-main">标签</span>
+                    <span className="tree-row-main">{t('branchtree.tags')}</span>
                     <span className="group-actions">
                         <button
                             className="sort-toggle-btn"
-                            title={sortBy === 'name' ? '当前：按名称排序。点击切换为按日期' : '当前：按日期排序。点击切换为按名称'}
+                            title={
+                                sortBy === 'name'
+                                    ? t('branchtree.sortByNameTitle')
+                                    : t('branchtree.sortByDateTitle')
+                            }
                             onClick={(e) => {
                                 e.stopPropagation();
                                 toggleSort();
                             }}
                         >
-                            {sortBy === 'name' ? 'A-Z' : '时间'}
+                            {sortBy === 'name' ? 'A-Z' : t('branchtree.sortByDate')}
                         </button>
                         <button
-                            title="新建标签"
+                            title={t('branchtree.newTag')}
                             onClick={(e) => {
                                 e.stopPropagation();
                                 setCreatingTag(true);
@@ -822,24 +839,27 @@ export function BranchTreePanel() {
 
                 {!collapsed.has('tag') && (
                     <ul className="tree-children">
-                        {sortedTags.map((t) => (
+                        {sortedTags.map((tag) => (
                             <li
-                                key={t.name}
+                                key={tag.name}
                                 className="tree-row branch-row"
                                 onContextMenu={(e) => {
                                     e.preventDefault();
-                                    setTagMenu({x: e.clientX, y: e.clientY, tag: t.name});
+                                    setTagMenu({x: e.clientX, y: e.clientY, tag: tag.name});
                                 }}
-                                onDoubleClick={() => checkout(t.name)}
-                                title={`双击检出 ${t.name} (${t.sha.slice(0, 7)})`}
+                                onDoubleClick={() => checkout(tag.name)}
+                                title={t('branchtree.doubleClickCheckout', {
+                                    tag: tag.name,
+                                    sha: tag.sha.slice(0, 7),
+                                })}
                             >
                                 <span className="chev" />
-                                <span className="branch-name">{t.name}</span>
-                                <span className="tag-type-badge">{t.type === 'tag' ? '含说明' : '轻量'}</span>
-                                <span className="branch-upstream">{t.sha.slice(0, 7)}</span>
+                                <span className="branch-name">{tag.name}</span>
+                                <span className="tag-type-badge">{tag.type === 'tag' ? t('branchtree.annotated') : t('branchtree.lightweight')}</span>
+                                <span className="branch-upstream">{tag.sha.slice(0, 7)}</span>
                             </li>
                         ))}
-                        {sortedTags.length === 0 && <li className="tree-row empty">无标签</li>}
+                        {sortedTags.length === 0 && <li className="tree-row empty">{t('branchtree.noTags')}</li>}
                     </ul>
                 )}
 
@@ -848,7 +868,7 @@ export function BranchTreePanel() {
                     <>
                         <div className="tree-row tree-group-header" onClick={() => toggleCollapse('stash')}>
                             <span className="chev">{collapsed.has('stash') ? '▸' : '▾'}</span>
-                            <span className="tree-row-main">贮藏</span>
+                            <span className="tree-row-main">{t('branchtree.stashes')}</span>
                             <span className="group-count">{stashes.length}</span>
                         </div>
                         {!collapsed.has('stash') && (
@@ -861,7 +881,7 @@ export function BranchTreePanel() {
                                             e.preventDefault();
                                             setStashMenu({x: e.clientX, y: e.clientY, index: s.index});
                                         }}
-                                        title={`${s.branchName || '未知分支'} · ${s.description || ''} · ${s.sha.slice(0, 7)}`}
+                                        title={`${s.branchName || t('branchtree.unknownBranch')} · ${s.description || ''} · ${s.sha.slice(0, 7)}`}
                                     >
                                         <span className="chev" />
                                         <span className="branch-name">{s.description || s.sha.slice(0, 7)}</span>
@@ -892,7 +912,7 @@ export function BranchTreePanel() {
                     y={remoteMenu.y}
                     items={[
                         {
-                            label: '复制地址',
+                            label: t('branchtree.copyUrl'),
                             disabled: !remoteMenu.url,
                             onClick: () => {
                                 const url = remoteMenu.url;
@@ -901,7 +921,7 @@ export function BranchTreePanel() {
                             },
                         },
                         {
-                            label: '删除远程仓库…',
+                            label: t('branchtree.deleteRemoteMenu'),
                             danger: true,
                             onClick: () => setRemoveRemoteConfirm(remoteMenu.name),
                         },
@@ -916,19 +936,19 @@ export function BranchTreePanel() {
                     y={remoteBranchMenu.y}
                     items={[
                         {
-                            label: '合并到当前分支',
+                            label: t('branchtree.mergeIntoCurrent'),
                             onClick: () => setMergeConfirm(`${remoteBranchMenu.remote}/${remoteBranchMenu.branch}`),
                         },
                         {
-                            label: '检出',
+                            label: t('branchtree.checkout'),
                             onClick: () => checkoutRemoteBranch(remoteBranchMenu.remote, remoteBranchMenu.branch),
                         },
                         {
-                            label: '拉取',
+                            label: t('toolbar.pullVerb'),
                             onClick: () => pullRemoteBranch(remoteBranchMenu.remote, remoteBranchMenu.branch),
                         },
                         {
-                            label: '获取',
+                            label: t('toolbar.fetchVerb'),
                             onClick: () => {
                                 const {remote} = remoteBranchMenu;
                                 setRemoteBranchMenu(null);
@@ -946,7 +966,7 @@ export function BranchTreePanel() {
                     y={tagMenu.y}
                     items={[
                         {
-                            label: '检出此标签',
+                            label: t('branchtree.checkoutTag'),
                             onClick: () => {
                                 const {tag} = tagMenu;
                                 setTagMenu(null);
@@ -954,14 +974,14 @@ export function BranchTreePanel() {
                             },
                         },
                         {
-                            label: '推送到…',
+                            label: t('branchtree.pushToMenu'),
                             onClick: () => {
                                 setPushTagRemote(tagMenu.tag);
                                 setTagMenu(null);
                             },
                         },
                         {
-                            label: '删除标签…',
+                            label: t('branchtree.deleteTagMenu'),
                             danger: true,
                             onClick: () => {
                                 setDeleteTagConfirm(tagMenu.tag);
@@ -979,7 +999,7 @@ export function BranchTreePanel() {
                     y={stashMenu.y}
                     items={[
                         {
-                            label: '应用（保留在列表）',
+                            label: t('branchtree.stashApplyKeep'),
                             onClick: () => {
                                 const {index} = stashMenu;
                                 setStashMenu(null);
@@ -987,7 +1007,7 @@ export function BranchTreePanel() {
                             },
                         },
                         {
-                            label: '弹出（恢复并移除）',
+                            label: t('branchtree.stashPopMenu'),
                             onClick: () => {
                                 const {index} = stashMenu;
                                 setStashMenu(null);
@@ -995,7 +1015,7 @@ export function BranchTreePanel() {
                             },
                         },
                         {
-                            label: '丢弃…',
+                            label: t('branchtree.discardMenu'),
                             danger: true,
                             onClick: () => {
                                 const {index} = stashMenu;
@@ -1014,7 +1034,7 @@ export function BranchTreePanel() {
                     y={localGroupMenu.y}
                     items={[
                         {
-                            label: '新建分支…',
+                            label: t('branchtree.newBranchMenu'),
                             onClick: () => {
                                 setNewBranchName('');
                                 setCreating(true);
@@ -1028,9 +1048,12 @@ export function BranchTreePanel() {
 
             {mergeConfirm && (
                 <ConfirmDialog
-                    title="合并分支"
-                    message={`确定要将 ${mergeConfirm} 合并到当前分支${headBranch ? `（${headBranch}）` : ''}吗？`}
-                    confirmLabel="合并"
+                    title={t('branchtree.mergeConfirmTitle')}
+                    message={t('branchtree.mergeConfirmMessage', {
+                        branch: mergeConfirm,
+                        head: headBranch ? `（${headBranch}）` : '',
+                    })}
+                    confirmLabel={t('branch.merge')}
                     onConfirm={mergeBranch}
                     onCancel={() => setMergeConfirm(null)}
                 />
@@ -1038,9 +1061,12 @@ export function BranchTreePanel() {
 
             {rebaseConfirm && (
                 <ConfirmDialog
-                    title="变基分支"
-                    message={`确定要将当前分支${headBranch ? `（${headBranch}）` : ''}变基到 ${rebaseConfirm} 吗？当前分支独有的提交会被逐一重放到 ${rebaseConfirm} 之上，提交 SHA 将发生改变。若已推送到远程，之后需要强制推送。`}
-                    confirmLabel="变基"
+                    title={t('branchtree.rebaseConfirmTitle')}
+                    message={t('branchtree.rebaseConfirmMessage', {
+                        head: headBranch ? `（${headBranch}）` : '',
+                        branch: rebaseConfirm,
+                    })}
+                    confirmLabel={t('branchtree.rebase')}
                     onConfirm={rebaseBranch}
                     onCancel={() => setRebaseConfirm(null)}
                 />
@@ -1048,18 +1074,18 @@ export function BranchTreePanel() {
 
             {deleteConfirm && !deleteConfirm.force && (
                 <ConfirmDialog
-                    title="删除分支"
-                    message={`确定要删除分支 ${deleteConfirm.branch} 吗？`}
-                    confirmLabel="删除"
+                    title={t('branchtree.deleteBranchConfirmTitle')}
+                    message={t('branchtree.deleteBranchConfirmMessage', {branch: deleteConfirm.branch})}
+                    confirmLabel={t('common.delete')}
                     onConfirm={confirmDelete}
                     onCancel={() => setDeleteConfirm(null)}
                 />
             )}
             {deleteConfirm && deleteConfirm.force && (
                 <ConfirmDialog
-                    title="分支未完全合并"
-                    message={`分支 ${deleteConfirm.branch} 尚未完全合并到当前分支，强制删除后其中未合并的提交将无法通过分支找回。确定要强制删除吗？`}
-                    confirmLabel="强制删除"
+                    title={t('branchtree.branchNotFullyMerged')}
+                    message={t('branchtree.forceDeleteMessage', {branch: deleteConfirm.branch})}
+                    confirmLabel={t('branchtree.forceDelete')}
                     onConfirm={confirmDelete}
                     onCancel={() => setDeleteConfirm(null)}
                 />
@@ -1067,9 +1093,9 @@ export function BranchTreePanel() {
 
             {removeRemoteConfirm && (
                 <ConfirmDialog
-                    title="删除远程仓库"
-                    message={`确定要删除远程仓库 ${removeRemoteConfirm} 吗？这只会移除本地的远程配置，不会影响远程服务器上的仓库。`}
-                    confirmLabel="删除"
+                    title={t('branchtree.deleteRemoteConfirmTitle')}
+                    message={t('branchtree.deleteRemoteConfirmMessage', {name: removeRemoteConfirm})}
+                    confirmLabel={t('common.delete')}
                     onConfirm={confirmRemoveRemote}
                     onCancel={() => setRemoveRemoteConfirm(null)}
                 />
@@ -1077,7 +1103,7 @@ export function BranchTreePanel() {
 
             {trackingPicker && (
                 <RemoteBranchPicker
-                    title={`为 ${trackingPicker} 选择追踪的远程分支`}
+                    title={t('branchtree.pickTrackingTitle', {branch: trackingPicker})}
                     options={branches.remote}
                     onPick={(remoteBranch) => {
                         const target = trackingPicker;
@@ -1091,33 +1117,33 @@ export function BranchTreePanel() {
             {creatingTag && (
                 <div className="modal-overlay">
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h3>新建标签（在 HEAD）</h3>
+                        <h3>{t('branchtree.newTagTitle')}</h3>
                         <div className="modal-form">
-                            <label className="modal-label">标签名</label>
+                            <label className="modal-label">{t('branchtree.tagNameLabel')}</label>
                             <input
                                 autoFocus
                                 value={newTagName}
                                 onChange={(e) => setNewTagName(e.target.value)}
                                 onKeyDown={(e) => e.key === 'Enter' && newTagMessage.trim() && createTag()}
-                                placeholder="如 v1.0.0"
+                                placeholder={t('branchtree.tagNamePlaceholder')}
                             />
-                            <label className="modal-label">说明（留空则为轻量标签）</label>
+                            <label className="modal-label">{t('branchtree.tagMessageLabel')}</label>
                             <textarea
                                 value={newTagMessage}
                                 onChange={(e) => setNewTagMessage(e.target.value)}
                                 onKeyDown={(e) => e.key === 'Enter' && e.ctrlKey && createTag()}
-                                placeholder="可选：含说明的标签（annotated）"
+                                placeholder={t('branchtree.tagMessagePlaceholder')}
                                 rows={3}
                             />
                         </div>
                         <div className="modal-actions">
-                            <button onClick={() => setCreatingTag(false)}>取消</button>
+                            <button onClick={() => setCreatingTag(false)}>{t('common.cancel')}</button>
                             <button
                                 className="primary-btn"
                                 onClick={createTag}
                                 disabled={!newTagName.trim()}
                             >
-                                创建
+                                {t('common.create')}
                             </button>
                         </div>
                     </div>
@@ -1127,26 +1153,26 @@ export function BranchTreePanel() {
             {creating && (
                 <div className="modal-overlay">
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h3>新建本地分支</h3>
+                        <h3>{t('branchtree.newLocalBranchTitle')}</h3>
                         <div className="modal-form">
-                            <label className="modal-label">分支名</label>
+                            <label className="modal-label">{t('branchtree.branchNameLabel')}</label>
                             <input
                                 autoFocus
                                 value={newBranchName}
                                 onChange={(e) => setNewBranchName(e.target.value)}
                                 onKeyDown={(e) => e.key === 'Enter' && createBranch()}
-                                placeholder="如 feature/login"
+                                placeholder={t('branchtree.branchNamePlaceholder')}
                             />
-                            <p className="modal-hint">将从当前 HEAD 创建新分支</p>
+                            <p className="modal-hint">{t('branchtree.createBranchHint')}</p>
                         </div>
                         <div className="modal-actions">
-                            <button onClick={() => setCreating(false)}>取消</button>
+                            <button onClick={() => setCreating(false)}>{t('common.cancel')}</button>
                             <button
                                 className="primary-btn"
                                 onClick={createBranch}
                                 disabled={!newBranchName.trim()}
                             >
-                                创建
+                                {t('common.create')}
                             </button>
                         </div>
                     </div>
@@ -1155,9 +1181,9 @@ export function BranchTreePanel() {
 
             {deleteTagConfirm && (
                 <ConfirmDialog
-                    title="删除标签"
-                    message={`确定要删除本地标签 ${deleteTagConfirm} 吗？远程上的同名标签不会被删除。`}
-                    confirmLabel="删除"
+                    title={t('branchtree.deleteTagConfirmTitle')}
+                    message={t('branchtree.deleteTagConfirmMessage', {tag: deleteTagConfirm})}
+                    confirmLabel={t('common.delete')}
                     onConfirm={confirmDeleteTag}
                     onCancel={() => setDeleteTagConfirm(null)}
                 />
@@ -1165,7 +1191,7 @@ export function BranchTreePanel() {
 
             {pushTagRemote && (
                 <RemoteBranchPicker
-                    title={`将标签 ${pushTagRemote} 推送到…`}
+                    title={t('branchtree.pushTagTitle', {tag: pushTagRemote})}
                     options={remotes?.map((r) => r.name) ?? []}
                     onPick={(remote) => {
                         const name = pushTagRemote;

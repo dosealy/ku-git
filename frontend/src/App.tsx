@@ -1,6 +1,8 @@
 import {useEffect, useState} from 'react';
 import './App.css';
-import {CheckEnvironment, CheckUpdate, CurrentVersion, GetPlatformInfo, UpdateBaseURL, WatchRepo} from '../bindings/kugit/internal/service/reposervice';
+import {useTranslation} from 'react-i18next';
+import i18n from './i18n';
+import {CheckEnvironment, CurrentVersion, GetPlatformInfo, UpdateBaseURL, WatchRepo} from '../bindings/kugit/internal/service/reposervice';
 import {Events} from '@wailsio/runtime';
 import type * as service from '../bindings/kugit/internal/service/models';
 import {AppShell} from './components/Shell/AppShell';
@@ -10,6 +12,7 @@ import {MenuBar} from './components/Shell/MenuBar';
 import {Toolbar} from './components/Shell/Toolbar';
 import {ToastHost} from './components/Shell/ToastHost';
 import {OutputDrawer} from './components/Shell/OutputDrawer';
+import {UpdateModal} from './components/Shell/UpdateModal';
 import {useActiveRepoStore} from './state/activeRepoStore';
 import {AskProvider} from './state/askStore';
 import {useThemeStore} from './state/themeStore';
@@ -17,7 +20,7 @@ import {useProgressStore, type ProgressEvent} from './state/progressStore';
 import {useOutputStore} from './state/outputStore';
 import {useLicenseStore} from './state/licenseStore';
 import {useTelemetryStore} from './state/telemetryStore';
-import {useUpdateNoticeStore} from './state/updateNoticeStore';
+import {useUpdateStore} from './state/updateStore';
 
 type EnvState =
     | {status: 'checking'}
@@ -30,23 +33,61 @@ function aheadBehindLabel(summary: service.RepoSummary): string {
     if (summary.ahead > 0 && summary.behind > 0) return `${summary.ahead} > < ${summary.behind}`;
     if (summary.ahead > 0) return `${summary.ahead} >`;
     if (summary.behind > 0) return `< ${summary.behind}`;
-    return '已同步';
+    return i18n.t('status.synced');
 }
 
 function repoStateLabel(state: string): string {
     switch (state) {
         case 'merging':
-            return '⚠ 合并中';
+            return i18n.t('status.merging');
         case 'rebasing':
-            return '⚠ 变基中';
+            return i18n.t('status.rebasing');
         case 'cherry_picking':
-            return '⚠ Cherry-pick 中';
+            return i18n.t('app.cherryPicking');
         default:
             return '';
     }
 }
 
+// 日间/夜间模式图标（Feather 风格线条 SVG，随 currentColor 着色，比 emoji 基线稳定）
+function SunIcon() {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="5" />
+            <line x1="12" y1="1" x2="12" y2="3" />
+            <line x1="12" y1="21" x2="12" y2="23" />
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+            <line x1="1" y1="12" x2="3" y2="12" />
+            <line x1="21" y1="12" x2="23" y2="12" />
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+        </svg>
+    );
+}
+
+function MoonIcon() {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+    );
+}
+
+// 分支徽章图标（Feather 风格 git-branch 线条 SVG，替代 🌿 emoji）
+function GitBranchIcon() {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="6" y1="3" x2="6" y2="15" />
+            <circle cx="18" cy="6" r="3" />
+            <circle cx="6" cy="18" r="3" />
+            <path d="M18 9a9 9 0 0 1-9 9" />
+        </svg>
+    );
+}
+
 function StatusBar({gitVersion}: {gitVersion: string}) {
+    const {t} = useTranslation();
     const summary = useActiveRepoStore((s) => s.summary);
     const theme = useThemeStore((s) => s.theme);
     const toggleTheme = useThemeStore((s) => s.toggle);
@@ -55,12 +96,13 @@ function StatusBar({gitVersion}: {gitVersion: string}) {
     const lastOutput = useOutputStore((s) => s.entries[s.entries.length - 1]);
     const [outputOpen, setOutputOpen] = useState(false);
     const hasError = lastError !== null || (lastOutput && !lastOutput.ok);
-    const hasUpdate = useUpdateNoticeStore((s) => s.hasUpdate);
-    const latestVersion = useUpdateNoticeStore((s) => s.latestVersion);
+    const updateStatus = useUpdateStore((s) => s.status);
+    const updateLatest = useUpdateStore((s) => s.latest);
+    const openUpdateModal = useUpdateStore((s) => s.setModalOpen);
 
     // op ids are English verbs chosen by the backend; show the localized
     // noun in the status bar so an idle glance reads naturally.
-    const opNames: Record<string, string> = {fetch: '获取', pull: '拉取', push: '推送', clone: '克隆', submodule: '子模块'};
+    const opNames: Record<string, string> = {fetch: t('toolbar.fetchVerb'), pull: t('toolbar.pullVerb'), push: t('toolbar.pushVerb'), clone: t('clone.clone'), submodule: t('app.opSubmodule')};
     const opName = (op: string) => opNames[op] ?? op;
 
     const opLabel = active
@@ -68,16 +110,16 @@ function StatusBar({gitVersion}: {gitVersion: string}) {
             ? `${opName(active.op)} · ${active.phase}`
             : opName(active.op)
         : lastError
-        ? `失败：${opName(lastError.op)}`
+        ? t('app.opFailed', {op: opName(lastError.op)})
         : lastOutput
         ? lastOutput.ok
-            ? `已完成：${opName(lastOutput.op)}`
-            : `失败：${opName(lastOutput.op)}`
-        : '空闲';
+            ? t('app.opDone', {op: opName(lastOutput.op)})
+            : t('app.opFailed', {op: opName(lastOutput.op)})
+        : t('app.idle');
     const opDetail = active
         ? active.percent >= 0
             ? `${active.percent}%`
-            : '进行中…'
+            : t('app.inProgress')
         : lastError
         ? lastError.message
         : lastOutput
@@ -91,21 +133,35 @@ function StatusBar({gitVersion}: {gitVersion: string}) {
         ? 'ok'
         : '';
 
+    // 角标三态：颜色即信息——蓝(呼吸)=有新版本，绿=已就绪可装，红=失败。
+    // 无更新时不渲染（idle），点击打开更新弹框而不是跳设置页。
+    const badgeTitle =
+        updateStatus === 'ready'
+            ? t('update.ready')
+            : updateStatus === 'failed'
+            ? t('update.badgeFailed')
+            : updateStatus === 'downloading'
+            ? t('update.downloading')
+            : t('app.updateAvailableHint', {version: updateLatest});
+
     return (
         <div className="status-bar">
             <div className="sb-left">
                 {summary ? (
                     <>
-                        <span className="sb-badge">🌿 {summary.branch || '(未知分支)'}</span>
-                        <span>{summary.upstream ? aheadBehindLabel(summary) : '未设置追踪'}</span>
+                        <span className="sb-badge">
+                            <GitBranchIcon />
+                            {summary.branch || t('app.unknownBranch')}
+                        </span>
+                        <span>{summary.upstream ? aheadBehindLabel(summary) : t('app.noUpstream')}</span>
                         {summary.repoState && (
-                            <span className="sb-warning" title="仓库当前处于中间状态，部分操作可能会被 git 拒绝">
+                            <span className="sb-warning" title={t('app.repoStateHint')}>
                                 {repoStateLabel(summary.repoState)}
                             </span>
                         )}
                     </>
                 ) : (
-                    <span>未选择仓库</span>
+                    <span>{t('app.noRepoSelected')}</span>
                 )}
                 <span className={`sb-op ${opClass}`} title={opDetail}>
                     <span className="sb-op-dot" />
@@ -114,23 +170,30 @@ function StatusBar({gitVersion}: {gitVersion: string}) {
                 </span>
             </div>
             <div className="sb-right">
-                {hasUpdate && (
-                    <span
-                        className="sb-update-badge"
-                        title={`有可用更新 v${latestVersion}，点击关于菜单查看详情`}
-                    >
-                        🆕 v{latestVersion}
-                    </span>
-                )}
                 <button
                     className={`sb-output-btn ${hasError ? 'has-error' : ''}`}
                     onClick={() => setOutputOpen((v) => !v)}
-                    title="打开/关闭输出面板"
+                    title={t('app.toggleOutput')}
                 >
-                    输出{hasError ? ' · 错误' : ''}
+                    {hasError ? t('app.outputError') : t('app.output')}
                 </button>
-                <button className="theme-toggle" onClick={toggleTheme} title="切换主题">
-                    {theme === 'dark' ? '🌙' : '☀️'}
+                {updateStatus !== 'idle' && (
+                    <span
+                        className={`sb-update-badge ${
+                            updateStatus === 'ready'
+                                ? 'is-ready'
+                                : updateStatus === 'failed'
+                                ? 'is-failed'
+                                : updateStatus === 'checked'
+                                ? 'is-new pulse'
+                                : 'is-new'
+                        }`}
+                        onClick={() => openUpdateModal(true)}
+                        title={badgeTitle}
+                    />
+                )}
+                <button className="theme-toggle" onClick={toggleTheme} title={t('menu.view.toggleTheme')}>
+                    {theme === 'dark' ? <MoonIcon /> : <SunIcon />}
                 </button>
                 <span>{gitVersion}</span>
             </div>
@@ -141,6 +204,7 @@ function StatusBar({gitVersion}: {gitVersion: string}) {
 
 function App() {
     const [env, setEnv] = useState<EnvState>({status: 'checking'});
+    const {t} = useTranslation();
     const initTheme = useThemeStore((s) => s.init);
     const repoPath = useActiveRepoStore((s) => s.repoPath);
     const bumpRefresh = useActiveRepoStore((s) => s.bumpRefresh);
@@ -152,7 +216,7 @@ function App() {
         const timeout = window.setTimeout(() => {
             setEnv({
                 status: 'missing',
-                info: {gitFound: false, gitVersion: '', error: '环境检测超时（10s 内无响应），请重试。'},
+                info: {gitFound: false, gitVersion: '', error: t('app.envCheckTimeout')},
             });
         }, 10000);
         CheckEnvironment().then((info) => {
@@ -190,23 +254,20 @@ function App() {
         };
     }, []);
 
-    // 启动时静默检查更新，结果写到状态栏角标。
+    // 更新事件订阅 + 持久化状态还原：状态栏角标、更新弹框、关于页面板
+    // 全部共用这一份权威状态，任何入口看到的内容和进度永远一致。
     useEffect(() => {
-        // 仅在不是 dev build 时检查；dev build 与"发布版"版本号不可比。
-        CurrentVersion().then((v) => {
-            if (!v || v === 'dev') return;
-            CheckUpdate()
-                .then((res) => {
-                    if (res && res.hasUpdate && res.info) {
-                        useUpdateNoticeStore.getState().setAvailable(res.info.version);
-                    } else {
-                        useUpdateNoticeStore.getState().clear();
-                    }
-                })
-                .catch(() => {
-                    // 网络问题不要打扰用户
-                });
-        });
+        return useUpdateStore.getState().init();
+    }, []);
+
+    // 启动后静默检查一次，之后每 6 小时轮询。
+    // 检查失败是软失败：一律静默吞掉，绝不打扰用户。
+    useEffect(() => {
+        void useUpdateStore.getState().silentCheck();
+        const id = window.setInterval(() => {
+            void useUpdateStore.getState().silentCheck();
+        }, 6 * 60 * 60 * 1000);
+        return () => window.clearInterval(id);
     }, []);
 
     useEffect(initTheme, [initTheme]);
@@ -294,7 +355,7 @@ function App() {
     if (env.status === 'checking') {
         return (
             <div id="App" className="centered">
-                <p>正在检测 git 环境…</p>
+                <p>{t('app.envChecking')}</p>
             </div>
         );
     }
@@ -302,8 +363,8 @@ function App() {
     if (env.status === 'missing') {
         return (
             <div id="App" className="centered error-screen">
-                <h1>未检测到 git</h1>
-                <p>KuGit 需要系统安装 git 并加入 PATH 才能运行。</p>
+                <h1>{t('app.gitNotFound')}</h1>
+                <p>{t('app.gitRequired')}</p>
                 <p className="hint">
                     Windows: <code>winget install Git.Git</code> &nbsp;|&nbsp;
                     macOS: <code>brew install git</code> &nbsp;|&nbsp;
@@ -315,7 +376,7 @@ function App() {
                     onClick={() => setEnv({status: 'checking'})}
                     style={{marginTop: '0.8rem'}}
                 >
-                    重试
+                    {t('common.retry')}
                 </button>
             </div>
         );
@@ -331,6 +392,7 @@ function App() {
                     <StatusBar gitVersion={env.info.gitVersion} />
                     <ToastHost />
                     <AuthPrompt />
+                    <UpdateModal />
                 </div>
             </AskProvider>
         </ErrorBoundary>

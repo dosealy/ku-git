@@ -57,7 +57,7 @@ func (r *Runner) ListRemotes(ctx context.Context, dir string) ([]Remote, error) 
 
 // AddRemote adds a new remote (`git remote add <name> <url>`).
 func (r *Runner) AddRemote(ctx context.Context, dir, name, url string) error {
-	if err := validateRefArg("远程名", name); err != nil {
+	if err := validateRefArg("remote name", name); err != nil {
 		return err
 	}
 	if err := validateRemoteURL(url); err != nil {
@@ -69,7 +69,7 @@ func (r *Runner) AddRemote(ctx context.Context, dir, name, url string) error {
 
 // RemoveRemote removes a remote (`git remote remove <name>`).
 func (r *Runner) RemoveRemote(ctx context.Context, dir, name string) error {
-	if err := validateRefArg("远程名", name); err != nil {
+	if err := validateRefArg("remote name", name); err != nil {
 		return err
 	}
 	_, err := r.RunAsUser(ctx, dir, "remote", "remove", "--", name)

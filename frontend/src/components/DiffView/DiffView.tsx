@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useTranslation} from 'react-i18next';
 import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {wordDiff, type WordToken} from './wordDiff';
@@ -48,19 +49,20 @@ function buildRenderLines(lines: gitmodel.DiffLine[]): RenderLine[] {
 }
 
 export function DiffView({diff, loading, embedded}: Props) {
+    const {t} = useTranslation();
     const selectedCommitFile = useActiveRepoStore((s) => s.selectedCommitFile);
     const atCommit = !!selectedCommitFile && !embedded;
     const cls = embedded ? 'diff-view-embedded' : 'diff-view';
-    if (loading) return <div className={`${cls} empty`}>加载中…</div>;
-    if (!diff) return <div className={`${cls} empty`}>{embedded ? '选择文件查看差异' : '选择一个文件查看差异'}</div>;
-    if (diff.binary) return <div className={`${cls} empty`}>二进制文件，不显示差异</div>;
+    if (loading) return <div className={`${cls} empty`}>{t('common.loading')}</div>;
+    if (!diff) return <div className={`${cls} empty`}>{embedded ? t('diff.empty.embedded') : t('diff.empty.selectFile')}</div>;
+    if (diff.binary) return <div className={`${cls} empty`}>{t('diff.empty.binary')}</div>;
     // Backend may return `hunks: null` for untracked or large files where no
     // structured diff was produced. Treat that the same as an empty array.
     const hunks = diff.hunks ?? [];
     if (hunks.length === 0) {
         return (
             <div className={cls}>
-                <div className="diff-banner">该提交对此文件无可见改动（已是上次提交中的版本）</div>
+                <div className="diff-banner">{t('diff.empty.noVisibleChanges')}</div>
             </div>
         );
     }
@@ -68,8 +70,8 @@ export function DiffView({diff, loading, embedded}: Props) {
     return (
         <div className={cls}>
             {atCommit && (
-                <div className="diff-banner" title="此差异基于所选提交，而非当前工作区">
-                    提交 <code>{selectedCommitFile!.sha.slice(0, 7)}</code> 对 <code>{diff.path}</code> 的改动
+                <div className="diff-banner" title={t('diff.banner.atCommitTitle')}>
+                    {t('diff.banner.atCommitPrefix')} <code>{selectedCommitFile!.sha.slice(0, 7)}</code> {t('diff.banner.atCommitMiddle')} <code>{diff.path}</code> {t('diff.banner.atCommitSuffix')}
                 </div>
             )}
             {hunks.map((hunk, hi) => (

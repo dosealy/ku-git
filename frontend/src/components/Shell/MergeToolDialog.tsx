@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {GetMergeToolConfig, SetMergeToolConfig} from '../../../bindings/kugit/internal/service/reposervice';
 import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
 import {useActivityLogStore} from '../../state/activityLogStore';
@@ -13,6 +14,7 @@ import {toast} from '../../state/toastStore';
 // - 自定义：手填 git 认识的工具名（如 vimdiff），路径留空表示
 //   工具已在 PATH 里。
 export function MergeToolDialog({repoPath, onClose}: {repoPath: string; onClose: () => void}) {
+    const {t} = useTranslation();
     const log = useActivityLogStore((s) => s.log);
     const [info, setInfo] = useState<gitcli.MergeToolInfo | null>(null);
     const [choice, setChoice] = useState('auto');
@@ -57,7 +59,7 @@ export function MergeToolDialog({repoPath, onClose}: {repoPath: string; onClose:
             tool = customTool.trim();
             path = customPath.trim();
             if (!tool) {
-                setError('请填写自定义工具名（git 支持的名字，如 vimdiff）');
+                setError(t('mergetool.customNameRequired'));
                 return;
             }
         } else if (choice !== 'auto') {
@@ -67,8 +69,8 @@ export function MergeToolDialog({repoPath, onClose}: {repoPath: string; onClose:
         setSaving(true);
         try {
             await SetMergeToolConfig(repoPath, tool, path);
-            log(tool ? `外部合并工具已配置为 ${tool}` : '外部合并工具已恢复自动检测');
-            toast.success(tool ? `已保存：外部合并工具设为 ${tool}` : '已保存：恢复自动检测');
+            log(tool ? t('mergetool.configuredLog', {tool}) : t('mergetool.autoRestoredLog'));
+            toast.success(tool ? t('mergetool.savedCustom', {tool}) : t('mergetool.savedAuto'));
             onClose();
         } catch (err) {
             setError(String(err));
@@ -83,18 +85,17 @@ export function MergeToolDialog({repoPath, onClose}: {repoPath: string; onClose:
         <div className="modal-overlay">
             <div className="modal mt-modal" onClick={(e) => e.stopPropagation()}>
                 <div className="modal-head">
-                    <h3>外部合并工具</h3>
-                    <button className="modal-close" title="关闭" onClick={() => !saving && onClose()}>
+                    <h3>{t('mergetool.title')}</h3>
+                    <button className="modal-close" title={t('common.close')} onClick={() => !saving && onClose()}>
                         ×
                     </button>
                 </div>
                 <div className="modal-form">
                     <p className="mt-hint">
-                        解决合并冲突时右键菜单「外部合并工具」使用的程序。
-                        选择会写入 git 全局配置，命令行里的 git mergetool 同样生效。
+                        {t('mergetool.hint')}
                     </p>
                     {!info ? (
-                        <div className="empty-hint">加载中…</div>
+                        <div className="empty-hint">{t('common.loading')}</div>
                     ) : (
                         <>
                             <label className="mt-option">
@@ -105,11 +106,11 @@ export function MergeToolDialog({repoPath, onClose}: {repoPath: string; onClose:
                                     disabled={saving}
                                 />
                                 <div>
-                                    <div className="mt-name">自动检测（推荐）</div>
+                                    <div className="mt-name">{t('mergetool.autoDetect')}</div>
                                     <div className="mt-desc">
                                         {detectedLabels
-                                            ? `每次使用时在本机探测已安装的工具，当前探测到：${detectedLabels}`
-                                            : '本机未探测到常见合并工具，建议安装 VS Code / WinMerge / KDiff3，或选择自定义'}
+                                            ? t('mergetool.autoDetectDesc', {tools: detectedLabels})
+                                            : t('mergetool.autoDetectNone')}
                                     </div>
                                 </div>
                             </label>
@@ -137,9 +138,9 @@ export function MergeToolDialog({repoPath, onClose}: {repoPath: string; onClose:
                                     disabled={saving}
                                 />
                                 <div>
-                                    <div className="mt-name">自定义…</div>
+                                    <div className="mt-name">{t('mergetool.custom')}</div>
                                     <div className="mt-desc">
-                                        填 git 支持的工具名（如 vimdiff、araxis）；路径留空表示工具已在 PATH 里
+                                        {t('mergetool.customDesc')}
                                     </div>
                                 </div>
                             </label>
@@ -149,13 +150,13 @@ export function MergeToolDialog({repoPath, onClose}: {repoPath: string; onClose:
                                         autoFocus
                                         value={customTool}
                                         onChange={(e) => setCustomTool(e.target.value)}
-                                        placeholder="工具名，如 vimdiff"
+                                        placeholder={t('mergetool.namePlaceholder')}
                                         disabled={saving}
                                     />
                                     <input
                                         value={customPath}
                                         onChange={(e) => setCustomPath(e.target.value)}
-                                        placeholder="可执行文件路径（可选）"
+                                        placeholder={t('mergetool.pathPlaceholder')}
                                         disabled={saving}
                                     />
                                 </div>
@@ -166,10 +167,10 @@ export function MergeToolDialog({repoPath, onClose}: {repoPath: string; onClose:
                 </div>
                 <div className="modal-actions">
                     <button onClick={() => onClose()} disabled={saving}>
-                        取消
+                        {t('common.cancel')}
                     </button>
                     <button className="primary-btn" onClick={() => void save()} disabled={saving || !info}>
-                        保存
+                        {t('common.save')}
                     </button>
                 </div>
             </div>

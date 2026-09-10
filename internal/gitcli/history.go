@@ -11,7 +11,7 @@ import (
 // message so the call stays non-interactive (an editor would hang the
 // UI thread waiting on a tty that never comes).
 func (r *Runner) Revert(ctx context.Context, dir, sha string) error {
-	if err := validateRefArg("提交", sha); err != nil {
+	if err := validateRefArg("commit sha", sha); err != nil {
 		return err
 	}
 	_, err := r.RunAsUser(ctx, dir, "revert", "--no-edit", sha)
@@ -36,7 +36,7 @@ func (r *Runner) Reset(ctx context.Context, dir, sha, mode string) error {
 	default:
 		return fmt.Errorf("invalid reset mode %q", mode)
 	}
-	if err := validateRefArg("提交", sha); err != nil {
+	if err := validateRefArg("commit sha", sha); err != nil {
 		return err
 	}
 	_, err := r.RunAsUser(ctx, dir, "reset", "--"+mode, sha, "--")
@@ -47,7 +47,7 @@ func (r *Runner) Reset(ctx context.Context, dir, sha, mode string) error {
 // current branch (`git cherry-pick <sha>`). --no-commit is deliberately
 // NOT used: the point is a one-shot pick; the caller confirms beforehand.
 func (r *Runner) CherryPick(ctx context.Context, dir, sha string) error {
-	if err := validateRefArg("提交", sha); err != nil {
+	if err := validateRefArg("commit sha", sha); err != nil {
 		return err
 	}
 	_, err := r.RunAsUser(ctx, dir, "cherry-pick", sha)
@@ -86,7 +86,7 @@ func (r *Runner) Amend(ctx context.Context, dir, message string) (sha string, er
 // / `-x <cmd>` runs arbitrary commands, so a value beginning with "-" is
 // refused outright.
 func (r *Runner) Rebase(ctx context.Context, dir, ref string) error {
-	if err := validateRefArg("目标分支/提交", ref); err != nil {
+	if err := validateRefArg("ref", ref); err != nil {
 		return err
 	}
 	_, err := r.RunAsUser(ctx, dir, "rebase", ref)

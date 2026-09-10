@@ -1,12 +1,14 @@
 import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
 import {CommitDetail} from '../../../bindings/kugit/internal/service/reposervice';
+import i18n from '../../i18n';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useCommitGraphStore} from '../../state/commitGraphStore';
 
 function formatDate(iso: string): string {
     try {
-        return new Date(iso).toLocaleString('zh-CN');
+        return new Date(iso).toLocaleString(i18n.language);
     } catch {
         return iso;
     }
@@ -21,6 +23,7 @@ function basename(path: string): string {
 }
 
 export function CommitDetailPanel() {
+    const {t} = useTranslation();
     const repoPath = useActiveRepoStore((s) => s.repoPath);
     const selectedSHA = useCommitGraphStore((s) => s.selectedSHA);
     const selectedCommitFile = useActiveRepoStore((s) => s.selectedCommitFile);
@@ -40,7 +43,7 @@ export function CommitDetailPanel() {
     }, [repoPath, selectedSHA]);
 
     if (!selectedSHA) {
-        return <div className="panel empty-hint">在"提交历史"中选择一个提交查看详情</div>;
+        return <div className="panel empty-hint">{t('graph.detail.emptyHint')}</div>;
     }
     if (error) {
         return (
@@ -50,7 +53,7 @@ export function CommitDetailPanel() {
         );
     }
     if (!detail) {
-        return <div className="panel empty-hint">加载中…</div>;
+        return <div className="panel empty-hint">{t('common.loading')}</div>;
     }
 
     const {commit, files} = detail;
@@ -70,7 +73,7 @@ export function CommitDetailPanel() {
             </div>
             <div className="tree-row tree-group-header">
                 <span className="folder-icon">📁</span>
-                <span className="tree-row-main">改动文件（{files?.length ?? 0}）</span>
+                <span className="tree-row-main">{t('graph.detail.changedFiles', {count: files?.length ?? 0})}</span>
             </div>
             <ul className="tree-children">
                 {(files ?? []).map((f) => {
@@ -85,11 +88,11 @@ export function CommitDetailPanel() {
                                 if (f.binary) return;
                                 setSelectedCommitFile({sha: commit.sha, path: f.path});
                             }}
-                            title={f.binary ? '二进制文件无法显示差异' : f.path}
+                            title={f.binary ? t('graph.detail.binaryTitle') : f.path}
                         >
                             <span className="tree-row-main">{name}</span>
                             {f.binary ? (
-                                <span className="file-stat-binary">二进制</span>
+                                <span className="file-stat-binary">{t('graph.detail.binary')}</span>
                             ) : (
                                 <>
                                     {f.added > 0 && <span className="file-stat-added">+{f.added}</span>}
@@ -99,7 +102,7 @@ export function CommitDetailPanel() {
                         </li>
                     );
                 })}
-                {(files ?? []).length === 0 && <li className="tree-row empty">无改动</li>}
+                {(files ?? []).length === 0 && <li className="tree-row empty">{t('graph.detail.noChanges')}</li>}
             </ul>
         </div>
     );

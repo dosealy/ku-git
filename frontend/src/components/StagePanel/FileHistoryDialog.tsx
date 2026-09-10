@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
 import {Blame, FileHistory} from '../../../bindings/kugit/internal/service/reposervice';
 
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function FileHistoryDialog({repoPath, path, onClose}: Props) {
+    const {t} = useTranslation();
     const [tab, setTab] = useState<'history' | 'blame'>('history');
     const [history, setHistory] = useState<gitcli.FileHistoryEntry[] | null>(null);
     const [blame, setBlame] = useState<gitcli.BlameLine[] | null>(null);
@@ -43,20 +45,20 @@ export function FileHistoryDialog({repoPath, path, onClose}: Props) {
     return (
         <div className="modal-overlay">
             <div className="modal file-history-modal" onClick={(e) => e.stopPropagation()}>
-                <h3>文件历史：{path}</h3>
+                <h3>{t('filehistory.title', {path})}</h3>
                 <div className="modal-tabs">
                     <button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}>
-                        提交历史
+                        {t('filehistory.historyTab')}
                     </button>
                     <button className={tab === 'blame' ? 'active' : ''} onClick={() => setTab('blame')}>
                         Blame
                     </button>
                 </div>
                 {error && <pre className="detail">{error}</pre>}
-                {loading && <p className="modal-hint">加载中…</p>}
+                {loading && <p className="modal-hint">{t('common.loading')}</p>}
                 {tab === 'history' && history && (
                     <ul className="file-history-list">
-                        {history.length === 0 && <li className="empty">没有历史记录</li>}
+                        {history.length === 0 && <li className="empty">{t('filehistory.emptyHistory')}</li>}
                         {history.map((h) => (
                             <li key={h.sha} className="file-history-row">
                                 <span className="fh-meta">
@@ -87,7 +89,7 @@ export function FileHistoryDialog({repoPath, path, onClose}: Props) {
                     </div>
                 )}
                 <div className="modal-actions">
-                    <button onClick={onClose}>关闭</button>
+                    <button onClick={onClose}>{t('common.close')}</button>
                 </div>
             </div>
         </div>

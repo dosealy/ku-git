@@ -3,11 +3,13 @@ package gitcli
 import (
 	"bytes"
 	"context"
-	"fmt"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"kugit/internal/i18n"
 )
 
 // ResolveConflictOurs 结束一个文件的合并冲突：取"我方"（当前分支,
@@ -26,7 +28,7 @@ func (r *Runner) resolveConflict(ctx context.Context, dir, path, side string) er
 	// checkout --ours/--theirs 只改工作区文件；必须再 add 才算"已解决"
 	// （index 里的冲突状态被普通条目覆盖）。
 	if _, err := r.RunAsUser(ctx, dir, "checkout", side, "--", path); err != nil {
-		return fmt.Errorf("checkout %s 失败: %w", side, err)
+		return i18n.Newf("git.fileops.checkout_failed", err, "")
 	}
 	_, err := r.RunAsUser(ctx, dir, "add", "--", path)
 	return err
@@ -41,7 +43,7 @@ func (r *Runner) repoRoot(ctx context.Context, dir string) (string, error) {
 	}
 	root := strings.TrimSpace(string(res.Stdout))
 	if root == "" {
-		return "", fmt.Errorf("无法定位仓库根目录")
+		return "", i18n.New("git.fileops.repo_root_missing")
 	}
 	return root, nil
 }
@@ -52,23 +54,23 @@ func (r *Runner) repoRoot(ctx context.Context, dir string) (string, error) {
 // 拒绝——git status 不会产出这些形态，出现即说明是注入。
 func safeRepoPath(root, rel string) (string, error) {
 	if rel == "" {
-		return "", fmt.Errorf("文件路径为空")
+		return "", i18n.New("git.fileops.path_empty")
 	}
 	if strings.ContainsRune(rel, 0) {
-		return "", fmt.Errorf("非法的文件路径")
+		return "", i18n.New("git.fileops.path_invalid")
 	}
 	if strings.HasPrefix(rel, "~") {
-		return "", fmt.Errorf("不支持用户目录路径：%s", rel)
+		return "", i18n.Newf("git.fileops.path_home_not_supported", errors.New(rel), "")
 	}
 	for _, elem := range strings.FieldsFunc(rel, func(r rune) bool { return r == '/' || r == '\\' }) {
 		if elem == ".." || elem == "." {
-			return "", fmt.Errorf("文件路径越界：%s", rel)
+			return "", i18n.Newf("git.fileops.path_escape", errors.New(rel), "")
 		}
 	}
 	native := filepath.Clean("/" + filepath.FromSlash(rel))
 	native = strings.TrimPrefix(strings.TrimPrefix(native, "/"), `\`)
 	if native == "" || native == "." || filepath.IsAbs(native) || strings.HasPrefix(native, "..") {
-		return "", fmt.Errorf("文件路径越界：%s", rel)
+		return "", i18n.Newf("git.fileops.path_escape", errors.New(rel), "")
 	}
 	return filepath.Join(root, native), nil
 }
@@ -88,17 +90,17 @@ func (r *Runner) ReadConflictFile(ctx context.Context, dir, path string) (string
 	}
 	// 符号链接冲突：读到的会是链接目标的内容（可能在仓库外），拒绝。
 	if st, err := os.Lstat(full); err == nil && st.Mode()&os.ModeSymlink != 0 {
-		return "", fmt.Errorf("%s 是符号链接冲突，请改用外部合并工具解决", path)
+		return "", i18n.Newf("git.fileops.symlink_conflict", errors.New(path), "")
 	}
 	data, err := os.ReadFile(full)
 	if err != nil {
 		return "", err
 	}
 	if !utf8.Valid(data) {
-		return "", fmt.Errorf("%s 不是 UTF-8 文本（可能是其他编码），请改用外部合并工具解决", path)
+		return "", i18n.Newf("git.fileops.not_utf8", errors.New(path), "")
 	}
 	if bytes.IndexByte(data, 0) >= 0 {
-		return "", fmt.Errorf("%s 是二进制文件，请改用外部合并工具解决", path)
+		return "", i18n.Newf("git.fileops.binary_file", errors.New(path), "")
 	}
 	return string(data), nil
 }
@@ -119,7 +121,7 @@ func (r *Runner) ResolveConflictContent(ctx context.Context, dir, path, content 
 	if st, err := os.Lstat(full); err == nil {
 		// 符号链接上 WriteFile 会穿透链接写到仓库外，必须拒绝。
 		if st.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%s 是符号链接冲突，请改用外部合并工具解决", path)
+			return i18n.Newf("git.fileops.symlink_conflict", errors.New(path), "")
 		}
 		mode = st.Mode().Perm()
 	}
@@ -128,7 +130,7 @@ func (r *Runner) ResolveConflictContent(ctx context.Context, dir, path, content 
 	}
 	// path 是仓库相对路径，add 必须相对仓库根执行。
 	if _, err := r.RunAsUser(ctx, root, "add", "--", path); err != nil {
-		return fmt.Errorf("git add 失败: %w", err)
+		return i18n.Newf("git.fileops.add_failed", err, "")
 	}
 	return nil
 }
@@ -286,7 +288,7 @@ func (r *Runner) UndoLastOperation(ctx context.Context, dir string) (target Refl
 		return target, err
 	}
 	if len(entries) < 2 {
-		return target, fmt.Errorf("reflog 中没有可撤销的上一步")
+		return target, i18n.New("git.fileops.nothing_to_undo")
 	}
 	target = entries[1]
 	_, err = r.RunAsUser(ctx, dir, "reset", "--hard", target.Selector)

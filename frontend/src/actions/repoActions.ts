@@ -2,26 +2,27 @@ import {AddRepoToList, AddRepositoryDialog, InitRepository} from '../../bindings
 import type * as service from '../../bindings/kugit/internal/service/models';
 import {useActivityLogStore} from '../state/activityLogStore';
 import {ask} from '../state/askStore';
+import i18n from '../i18n';
 
 // “不是 git 仓库”的统一提示：确认后 git init 并注册。
 // 返回注册成功的 summary（用户取消或失败时为 null）。
 async function offerInit(dir: string, groupId: string): Promise<service.RepoSummary | null> {
     const log = useActivityLogStore.getState().log;
     const ok = await ask(
-        '初始化 Git 仓库？',
-        `所选目录不是 Git 仓库：\n${dir}\n\n是否在此目录初始化新仓库（git init）？`,
-        '初始化',
+        i18n.t('actions.initRepoTitle'),
+        i18n.t('actions.initRepoPrompt', {dir}),
+        i18n.t('actions.initConfirm'),
     );
     if (!ok) {
-        log(`已取消：${dir} 不是 Git 仓库`);
+        log(i18n.t('actions.initCancelled', {dir}));
         return null;
     }
     try {
         const repo = await InitRepository(dir, groupId);
-        log(`已在 ${dir} 初始化并添加仓库`);
+        log(i18n.t('actions.initAdded', {dir}));
         return repo;
     } catch (err) {
-        log(`初始化失败：${String(err)}`);
+        log(i18n.t('actions.initFailed', {err: String(err)}));
         return null;
     }
 }
@@ -38,7 +39,7 @@ export async function addRepoWithInit(
     try {
         outcome = await AddRepositoryDialog(groupId);
     } catch (err) {
-        log(`添加仓库失败：${String(err)}`);
+        log(i18n.t('actions.addRepoFailed', {err: String(err)}));
         return null;
     }
     // null = 用户在目录对话框点了取消。
@@ -49,7 +50,7 @@ export async function addRepoWithInit(
         return repo;
     }
     if (outcome.repo) {
-        log(`已添加仓库 ${outcome.repo.name}`);
+        log(i18n.t('actions.repoAdded', {name: outcome.repo.name}));
         refresh();
         return outcome.repo;
     }
@@ -68,7 +69,7 @@ export async function registerRepoDir(
     try {
         outcome = await AddRepoToList(dir, groupId);
     } catch (err) {
-        log(`添加仓库失败：${String(err)}`);
+        log(i18n.t('actions.addRepoFailed', {err: String(err)}));
         return null;
     }
     if (!outcome) return null;
@@ -78,7 +79,7 @@ export async function registerRepoDir(
         return repo;
     }
     if (outcome.repo) {
-        log(`已添加仓库 ${outcome.repo.name}`);
+        log(i18n.t('actions.repoAdded', {name: outcome.repo.name}));
         refresh?.();
         return outcome.repo;
     }

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"runtime"
-	"sync"
 	"time"
 
 	"kugit/internal/updater"
@@ -19,20 +18,21 @@ type UpdaterConfig struct {
 	BaseURL string
 }
 
-// updateMu serialises the lifecycle methods (Check / Download / Apply) so
-// the frontend can't double-trigger an update while one is already in
-// flight. The actual download progress events are emitted through the
-// normal emitQueue under the name "update:progress".
+// updateBinding wires the updater and the authoritative update manager to
+// the running RepoService. The manager owns the persisted state row and
+// the background download; the binding methods below are thin RPC
+// adapters over it.
 type updateBinding struct {
 	cfg UpdaterConfig
-	mu  sync.Mutex
+	mgr *updateManager
 }
 
 // InitUpdater wires the updater to this RepoService. Called once from
-// main.go after NewRepoService. The indirection exists so we can validate
-// or log here later without changing the public surface.
+// main.go after NewRepoService. Building the manager also loads the
+// persisted update state and runs startup recovery, so a download that
+// finished in a previous session shows up as ready right away.
 func (s *RepoService) InitUpdater(cfg UpdaterConfig) {
-	s.updater = &updateBinding{cfg: cfg}
+	s.updater = &updateBinding{cfg: cfg, mgr: newUpdateManager(cfg, s.emitAsync)}
 }
 
 // UpdateCheckResult mirrors internal/updater.CheckResult but with json
@@ -46,47 +46,76 @@ type UpdateCheckResult struct {
 
 // CheckUpdate queries the publish server for a newer release. Returns
 // hasUpdate=false (and no error) when the current build is the latest.
+// Info is always populated when the server answered, so the About modal
+// can render the latest release's changelog regardless of HasUpdate. A
+// successful check also feeds the authoritative state machine: an
+// available version moves the row to "checked" and emits
+// "update:available" so the status-bar badge lights up.
 func (s *RepoService) CheckUpdate() (*UpdateCheckResult, error) {
-	s.updater.mu.Lock()
-	defer s.updater.mu.Unlock()
+	if s.updater == nil {
+		return nil, fmt.Errorf("updater not initialised")
+	}
 	res, err := updater.CheckLatest(s.ctx, s.updater.cfg.BaseURL, s.updater.cfg.Version)
 	if err != nil {
+		// 检查失败是软失败：只把错误返回给手动检查的入口（关于页）展示；
+		// 启动静默检查由前端 catch 掉。全局状态不受影响。
 		return nil, err
 	}
+	s.updater.mgr.noteCheck(res)
 	out := &UpdateCheckResult{
 		HasUpdate: res.HasUpdate,
 		Current:   res.Current,
 		Latest:    res.Latest,
-	}
-	if res.HasUpdate && res.Info != nil {
-		out.Info = res.Info
+		Info:      res.Info,
 	}
 	return out, nil
 }
 
-// UpdateProgress is emitted on "update:progress" during a download.
+// UpdateProgress is emitted on "update:progress" during a download
+// (throttled to one event per 150ms by the manager).
 type UpdateProgress struct {
 	Written int64 `json:"written"`
 	Total   int64 `json:"total"`
 }
 
-// DownloadUpdate fetches the binary described by info into the per-user
-// update directory (e.g. %APPDATA%\kugit\update), verifying sha256
-// before returning the absolute path. Progress events are emitted on
-// "update:progress".
-func (s *RepoService) DownloadUpdate(info *updater.UpdateInfo) (string, error) {
-	if info == nil {
-		return "", fmt.Errorf("missing update info")
+// DownloadUpdate starts the background download of the installer
+// described by info and returns the status row as seen at call time
+// (status="downloading"). Progress streams via "update:progress" events;
+// the outcome arrives as "update:ready" / "update:failed" /
+// "update:cancelled". Calling it while a download is already running is
+// an idempotent no-op returning the live snapshot.
+func (s *RepoService) DownloadUpdate(info *updater.UpdateInfo) (*UpdateStatus, error) {
+	if s.updater == nil {
+		return nil, fmt.Errorf("updater not initialised")
 	}
-	s.updater.mu.Lock()
-	defer s.updater.mu.Unlock()
-	dir, err := updater.UpdateDir()
+	st, err := s.updater.mgr.startDownload(info)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return updater.DownloadInfo(s.ctx, s.updater.cfg.BaseURL, info, dir, func(written, total int64) {
-		s.emitAsync("update:progress", UpdateProgress{Written: written, Total: total})
-	})
+	return &st, nil
+}
+
+// GetUpdateStatus returns the authoritative persisted update row. Every
+// update UI (badge, modal, About panel) renders from this — never from
+// session-local event variables — so state survives modal close and app
+// restarts.
+func (s *RepoService) GetUpdateStatus() (*UpdateStatus, error) {
+	if s.updater == nil {
+		return nil, fmt.Errorf("updater not initialised")
+	}
+	st := s.updater.mgr.snapshot()
+	return &st, nil
+}
+
+// CancelUpdateDownload aborts an in-flight download and returns the
+// resulting row (status back to "checked"). Cancelling is not a failure:
+// no "update:failed" event is emitted and the badge returns to blue.
+func (s *RepoService) CancelUpdateDownload() (*UpdateStatus, error) {
+	if s.updater == nil {
+		return nil, fmt.Errorf("updater not initialised")
+	}
+	st := s.updater.mgr.cancelDownload()
+	return &st, nil
 }
 
 // ApplyUpdate re-verifies the previously-downloaded installer (sha256 +
@@ -95,8 +124,8 @@ func (s *RepoService) DownloadUpdate(info *updater.UpdateInfo) (string, error) {
 // installer with /S and relaunches the new binary. On success the app is
 // therefore shut down here (SetQuitApplication callback, briefly delayed
 // so the RPC response reaches the frontend first) and ApplyUpdate returns
-// normally. info must be the same metadata that DownloadUpdate was called
-// with.
+// normally. localPath/info should come from the persisted row
+// (GetUpdateStatus) so what gets applied is exactly what was verified.
 func (s *RepoService) ApplyUpdate(localPath string, info *updater.UpdateInfo) error {
 	if localPath == "" {
 		return fmt.Errorf("missing local path")
@@ -107,8 +136,6 @@ func (s *RepoService) ApplyUpdate(localPath string, info *updater.UpdateInfo) er
 	if _, err := os.Stat(localPath); err != nil {
 		return err
 	}
-	s.updater.mu.Lock()
-	defer s.updater.mu.Unlock()
 	if err := updater.Apply(localPath, info); err != nil {
 		return err
 	}
@@ -157,15 +184,6 @@ func (s *RepoService) GetPlatformInfo() PlatformInfo {
 	return PlatformInfo{OS: runtime.GOOS, Arch: runtime.GOARCH}
 }
 
-// CancelUpdateDownload is a placeholder for future cancellation support.
-// Today the download is bound to the request context and exits when the
-// frontend navigates away. Wails cancels the context on unmount, so this
-// method exists primarily as a stable frontend API surface.
-func (s *RepoService) CancelUpdateDownload() error {
-	// No-op for now; the context plumbing will use this as a hook later.
-	return nil
-}
-
 // Heartbeat is the lightweight presence ping the frontend sends every
 // 60s. We don't enforce a counter here — the publish server aggregates.
 // We do extract the version so server-side dashboards can split by
@@ -191,7 +209,6 @@ type HeartbeatResult struct {
 // backend-side fallback (e.g. server-down probing in dev tools) and to
 // keep the symmetric pattern with the other update APIs.
 func (s *RepoService) SendHeartbeat(payload Heartbeat) (HeartbeatResult, error) {
-	// We deliberately do not touch s.updater.mu here: heartbeats are
-	// independent of download/apply and should not block the user.
+	// Heartbeat 与下载/安装彼此独立，不触碰状态机。
 	return HeartbeatResult{OK: true}, nil
 }
