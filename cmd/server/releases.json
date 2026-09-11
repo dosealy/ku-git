@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.1.4",
+        "releasedAt": "2026-09-11T06:12:29Z",
+        "mandatory": false,
+        "releaseNotes": "修复：更新后版本未变化、直接重启的问题。现在等待应用完全退出后再静默安装，安装失败会弹窗提示并记录 install.log。",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "361654f20d9ee53969dc1d6eb22f7a8f2f192d38bf789e1f20e554a249c50f1b",
+            "sig": "lM1utNnSBFf7EKsDErqbLpCCYRRd0mFL+5dlTM4uEKNXJtUS8EW07uminB8ZFcOcN7CWOWGCwJHJpa7jXFlECA==",
+            "size": 6709376
+          }
+        ]
+      },
+      {
         "version": "1.1.3",
         "releasedAt": "2026-09-11T05:21:35Z",
         "mandatory": false,

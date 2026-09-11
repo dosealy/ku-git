@@ -85,7 +85,9 @@ Write-Host "==> Building KuGit's Windows installer (version $Version)..." -Foreg
 # -X main.version (see build/windows/Taskfile.yml) and packages the NSIS
 # installer. The updater applies updates by running that installer with /S,
 # so the installer — not the raw exe — is the artifact we publish.
-wails3 task windows:package VERSION=$Version ARCH=amd64
+# INSTALL_SCOPE=user keeps the installer asInvoker (no UAC prompt): the
+# in-app updater launches it from a hidden helper that cannot answer UAC.
+wails3 task windows:package VERSION=$Version ARCH=amd64 INSTALL_SCOPE=user
 if ($LASTEXITCODE -ne 0) { throw "wails3 task windows:package failed" }
 
 $builtExe = "bin/KuGit-amd64-installer.exe"

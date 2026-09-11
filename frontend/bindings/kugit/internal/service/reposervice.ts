@@ -139,7 +139,7 @@ export function AmendLastCommit(repoPath: string, message: string): $Cancellable
 /**
  * ApplyUpdate re-verifies the previously-downloaded installer (sha256 +
  * Ed25519 signature, straight off disk) and schedules its silent install:
- * a detached helper waits ~2s for this process to exit, runs the NSIS
+ * a detached helper polls this process until it exits, runs the NSIS
  * installer with /S and relaunches the new binary. On success the app is
  * therefore shut down here (SetQuitApplication callback, briefly delayed
  * so the RPC response reaches the frontend first) and ApplyUpdate returns
