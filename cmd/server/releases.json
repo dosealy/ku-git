@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.1.5",
+        "releasedAt": "2026-09-11T07:18:11Z",
+        "mandatory": false,
+        "releaseNotes": "界面：操作栏按钮改为中英双语（暂存/取消暂存/忽略/放弃/删除/提交/合并/中止），并补齐工作树 bare 标记等剩余英文文案。",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "a034d76bfa24c252bbc24863ca08b2d468f84f3a399a1e41767609ae8d074b71",
+            "sig": "WSpnQb/n5AkuY3stR1hJa4ak9lUgiTBrTkeSzJPrKvL3ly3BQfxLUuZYHLSkauA+2TUkjz7WtedCbxnJynLGBQ==",
+            "size": 6709422
+          }
+        ]
+      },
+      {
         "version": "1.1.4",
         "releasedAt": "2026-09-11T06:12:29Z",
         "mandatory": false,
