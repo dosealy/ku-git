@@ -83,6 +83,9 @@ OutFile "..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the inst
   # 不需 UAC，并且自更新 helper（minio/selfupdate）能直接写当前 exe 同目录。
   InstallDir "$LOCALAPPDATA\Programs\${INFO_PRODUCTNAME}"
 !endif
+# Remember the actually used install dir so upgrades (incl. silent /S
+# updates without /D=) reuse it instead of falling back to the default.
+InstallDirRegKey HKCU "Software\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}" "InstallDir"
 ShowInstDetails show # This will always show the installation details.
 
 Function .onInit
@@ -105,6 +108,9 @@ Section
     !insertmacro wails.associateCustomProtocols
 
     !insertmacro wails.writeUninstaller
+
+    # Persist the install dir actually used, so the next upgrade reuses it.
+    WriteRegStr HKCU "Software\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}" "InstallDir" "$INSTDIR"
 SectionEnd
 
 Section "uninstall"
@@ -121,4 +127,8 @@ Section "uninstall"
     !insertmacro wails.unassociateCustomProtocols
 
     !insertmacro wails.deleteUninstaller
+
+    # Forget the remembered install dir.
+    DeleteRegValue HKCU "Software\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}" "InstallDir"
+    DeleteRegKey /ifempty HKCU "Software\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}"
 SectionEnd

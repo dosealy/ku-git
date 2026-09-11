@@ -1,19 +1,52 @@
 {
-  "stable": [
-    {
-      "version": "1.0.0",
-      "releasedAt": "2025-01-01T00:00:00Z",
-      "mandatory": false,
-      "releaseNotes": "Local dev placeholder release. Replace this entry with a real build.\n\nTo publish a new version:\n1. Drop the installer into ./data/uploads/ matching the pattern KuGit-setup-{ver}-{os}-{arch}.exe (Windows example: KuGit-setup-1.0.0-windows-amd64.exe).\n2. Prepend a new entry at the top of stable[]. Newest must be index 0.\n3. Hot-reload: no restart needed; the next /updates/latest call will see the new file.\n",
-      "assets": [
-        {
-          "os": "windows",
-          "arch": "amd64",
-          "url": "",
-          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "size": 0
-        }
-      ]
-    }
-  ]
+    "stable": [
+      {
+        "version": "1.1.1",
+        "releasedAt": "2026-09-11T02:51:59Z",
+        "mandatory": false,
+        "releaseNotes": "KuGit 1.1.1。\n\n- 修复应用内更新时安装到默认目录而非原安装目录的问题\n- 安装器现在会记住并沿用上一次的自定义安装路径\n\nKuGit 1.1.1.\n\n- Fixed in-app updates installing into the default directory instead of the original install location\n- The installer now remembers and reuses your last custom install path\n",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "d43b7985db98ff5f5435672a5373f013adffd71dfbd79d4e42f6e2959bb1c927",
+            "sig": "vsKvOXmOCDPNTMNnt3AxrJUqfKk5gbxnMQWkWiju5MLXILQNxcDb4PVskHHAUFZmJhA7hYrx+mHHIEZjozdkBg==",
+            "size": 6706633
+          }
+        ]
+      },
+      {
+        "version": "1.1.0",
+        "releasedAt": "2026-09-10T10:24:01Z",
+        "mandatory": false,
+        "releaseNotes": "KuGit 1.1.0。\n\n- 全新应用内更新体验：检查、下载、安装一站式完成，支持进度显示\n- 新增子模块（submodule）管理与分支右键拉取\n- 修复大体积更新包下载可能中断的问题\n- 发布服务统计修复（CORS 跨域与应用启动计数）\n\nKuGit 1.1.0.\n\n- Redesigned in-app update experience: check, download and install in one flow with progress\n- Added submodule management and branch right-click pull\n- Fixed large update downloads being interrupted\n- Publish-server stats fixes (CORS and launch counters)\n",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "224393ebed1208aec22d3474ef771835e2da8ca3ea54ea349d9ab483a2c67419",
+            "sig": "1gkJUTIXOJ1EwakvYZZ8DFRSZwapEShESAptciGA1L8PprrTXMVQ2MXA/Dg8w6j8IhlT0Acmwv4DIrspRV4LCw==",
+            "size": 6706431
+          }
+        ]
+      },
+      {
+        "version": "1.0.0",
+        "releasedAt": "2026-09-06T09:00:00Z",
+        "mandatory": false,
+        "releaseNotes": "KuGit 1.0.0 正式版。\n\n- 首个正式发布的 Windows 安装包\n- 应用内检查更新已指向正式发布服务器\n- 安装包经 Ed25519 签名校验，SHA-256 校验和随更新元数据下发\n\nFirst stable release of KuGit.\n\n- First published Windows installer\n- In-app update check now points to the production release server\n- Installers are verified via Ed25519 signatures and SHA-256 checksums\n",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "33fd36a8704048cd7c062f84d251396594a17085c34533d6d88ccef1452dbda1",
+            "sig": "56EthOgUHx4d4Hy7o3r0Vw9/a2XmqxwAKbmor6QJj6ZX73O4WQq40ZQeJUBK3YmW0JPq1T33ZpJMUMYQ9z5XDw==",
+            "size": 6557977
+          }
+        ]
+      }
+    ]
 }

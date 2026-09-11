@@ -340,19 +340,20 @@ func Apply(installerPath string, info *UpdateInfo) error {
 
 // scheduleSilentInstall spawns a hidden cmd.exe whose stdin script first
 // waits (ping delay) for this process to exit, then runs the NSIS
-// installer with /S (silent, no wizard) and finally relaunches the app
-// from its current install location — which is exactly where the
-// installer just placed the new version. The script is fed via stdin
-// instead of argv so the embedded quoted paths never hit cmd.exe
-// arg-escaping pitfalls; HideWindow keeps the console invisible.
+// installer with /S (silent, no wizard) pinned to the current install
+// directory via /D=, and finally relaunches the app from its current
+// install location — which is exactly where the installer just placed
+// the new version. The script is fed via stdin instead of argv so the
+// embedded quoted paths never hit cmd.exe arg-escaping pitfalls;
+// HideWindow keeps the console invisible.
 func scheduleSilentInstall(installerPath string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("locate running executable: %w", err)
 	}
 	script := fmt.Sprintf(
-		"ping -n 3 127.0.0.1 >nul\r\n\"%s\" /S\r\nstart \"\" \"%s\"\r\n",
-		installerPath, exe,
+		"ping -n 3 127.0.0.1 >nul\r\n\"%s\" /S%s\r\nstart \"\" \"%s\"\r\n",
+		installerPath, installDirSwitch(exe), exe,
 	)
 	cmd := exec.Command("cmd")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
@@ -362,6 +363,20 @@ func scheduleSilentInstall(installerPath string) error {
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
+}
+
+// installDirSwitch renders the NSIS "/D=<dir>" override that pins a silent
+// upgrade to the directory the app currently runs from, so custom install
+// locations survive in-app updates. NSIS requires /D= as the last argument
+// without quotes (spaces are fine); cmd metacharacters in the path would
+// corrupt the helper script, so such exotic paths skip the override and
+// fall back to the installer's InstallDirRegKey memory (or its default).
+func installDirSwitch(exe string) string {
+	dir := filepath.Dir(exe)
+	if strings.ContainsAny(dir, `%"^&<>|`) {
+		return ""
+	}
+	return " /D=" + dir
 }
 
 func sha256Sum(b []byte) []byte {
