@@ -106,8 +106,9 @@ func (m *updateManager) load() {
 	if st.Status == "" {
 		return
 	}
-	// Current 永远以本次运行的构建为准，防止跨版本漂移。
-	st.Current = m.cfg.Version
+	// 保留持久化时的 Current：recover() 靠它识别“行由旧构建写入”。
+	// （读进来就覆盖成运行版本会让那次比较永远相等，变成死代码。）
+	// recover() 处理完后 Current 无论如何都会归位为本次运行的版本。
 	m.st = st
 }
 
@@ -141,7 +142,8 @@ func (m *updateManager) snapshot() UpdateStatus {
 // noteCheck feeds a successful server check into the state machine:
 //   - a download in flight / a finished download is never disturbed
 //     (metadata of the same version is refreshed in place — the changelog
-//     may have changed on the server);
+//     may have changed on the server), except a ready row whose target
+//     is no longer newer than the running build — that one is wiped;
 //   - an available version moves idle/checked to "checked" and emits
 //     "update:available" (the passive badge lights up);
 //   - a failed state only resets when the server now offers a DIFFERENT
@@ -157,6 +159,23 @@ func (m *updateManager) noteCheck(res *updater.CheckResult) {
 	m.st.Current = res.Current
 	switch m.st.Status {
 	case StatusDownloading, StatusReady:
+		// 已就绪但目标已不比运行版本新（典型：目标版本被手动安装过）：
+		// 服务器都答复"没有更新"了，这行 ready 是陈旧的，就地作废。
+		if m.st.Status == StatusReady {
+			if t := rowTargetVersion(m.st); t != "" && !updater.VersionNewer(t, m.cfg.Version) {
+				m.st = UpdateStatus{Status: StatusIdle, Current: res.Current}
+				if dir, err := updater.UpdateDir(); err == nil {
+					m.cleanupCacheLocked(dir)
+				}
+				m.persistLocked()
+				out := m.st
+				m.mu.Unlock()
+				if m.emit != nil {
+					m.emit("update:cancelled", out)
+				}
+				return
+			}
+		}
 		// 下载中 / 已就绪：绝不打断。同版本时仅就地刷新元数据。
 		if res.Info != nil && m.st.Info != nil && res.Info.Version == m.st.Info.Version {
 			m.st.Info = res.Info
@@ -196,10 +215,18 @@ func (m *updateManager) noteCheck(res *updater.CheckResult) {
 // download and returns the row as seen at call time (status=downloading).
 // The download runs on a dedicated context that deliberately ignores the
 // RPC request context: it must survive the calling component unmounting
-// and only stop via CancelUpdateDownload or app shutdown.
+// and only stop via CancelUpdateDownload or app shutdown. A target that
+// is not newer than the running build is refused outright — staging the
+// running/older version is exactly what produced the never-clearing
+// "ready" badge.
 func (m *updateManager) startDownload(info *updater.UpdateInfo) (UpdateStatus, error) {
 	if info == nil {
 		return UpdateStatus{}, fmt.Errorf("missing update info")
+	}
+	// 目标必须比运行版本新：下载“已经是的版本”不是本功能的目的，
+	// 也正是“更新已就绪”角标清不掉那次事故的直接来源。
+	if !updater.VersionNewer(info.Version, m.cfg.Version) {
+		return UpdateStatus{}, fmt.Errorf("update target %q is not newer than running version %q", info.Version, m.cfg.Version)
 	}
 	dir, err := updater.UpdateDir()
 	if err != nil {
@@ -328,6 +355,10 @@ func (m *updateManager) transition(mutate func(*UpdateStatus), event string) {
 // recover normalises the persisted row after a fresh process start:
 //   - an upgrade was installed since the row was written (Current changed)
 //     → the staged installer is obsolete → wipe to idle and clean the cache;
+//   - the row's target version is no longer newer than the running build
+//     (the target was installed manually / the same version was
+//     reinstalled) → the row is meaningless → wipe to idle and clean the
+//     cache;
 //   - "ready" → re-verify the staged installer (sha256 + signature); if it
 //     no longer matches, fall back to scanning the cache dir for the newest
 //     complete package of the same version — this covers "下载完没装就重启了应用";
@@ -341,6 +372,16 @@ func (m *updateManager) recover(dir string) {
 
 	// 整包升级后（运行版本变了）：旧状态与缓存一律作废。
 	if m.st.Current != "" && m.cfg.Version != "" && m.st.Current != m.cfg.Version {
+		m.st = UpdateStatus{Status: StatusIdle, Current: m.cfg.Version}
+		m.cleanupCacheLocked(dir)
+		m.persistLocked()
+		return
+	}
+
+	// 目标版本已不比运行版本新（手动装过目标版本/重装同版本/服务器
+	// 回滚）：这行状态失去了全部意义，同样作废。否则一次陈旧的 ready
+	// 会在每次启动时被重新确认，"更新已就绪"角标永远清不掉。
+	if t := rowTargetVersion(m.st); t != "" && !updater.VersionNewer(t, m.cfg.Version) {
 		m.st = UpdateStatus{Status: StatusIdle, Current: m.cfg.Version}
 		m.cleanupCacheLocked(dir)
 		m.persistLocked()
@@ -381,6 +422,15 @@ func (m *updateManager) recover(dir string) {
 	m.st.Error = ""
 	m.st.Status = StatusChecked
 	m.persistLocked()
+}
+
+// rowTargetVersion returns the version a row is working towards: the
+// staged Info's version, falling back to Latest.
+func rowTargetVersion(st UpdateStatus) string {
+	if st.Info != nil && st.Info.Version != "" {
+		return st.Info.Version
+	}
+	return st.Latest
 }
 
 // scanStaged looks for the newest KuGit-setup-*.exe in dir whose bytes

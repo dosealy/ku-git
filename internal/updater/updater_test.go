@@ -119,3 +119,27 @@ func TestDownloadInfoRejectsBadSha(t *testing.T) {
 		t.Fatal("expected sha256 mismatch error")
 	}
 }
+
+func TestVersionNewer(t *testing.T) {
+	cases := []struct {
+		target, current string
+		want            bool
+	}{
+		{"1.1.3", "1.1.2", true},
+		{"1.2.0", "1.1.9", true},
+		{"2.0.0", "1.9.9", true},
+		{"v1.1.3", "1.1.2", true},
+		{"1.1.2", "1.1.2", false},
+		{"1.1.1", "1.1.2", false},
+		{"1.1.2", "1.1.3", false},
+		{"garbage", "1.1.2", false},
+		{"", "1.1.2", false},
+		{"1.1.3", "dev", true},
+		{"1.1.3", "", true},
+	}
+	for _, c := range cases {
+		if got := VersionNewer(c.target, c.current); got != c.want {
+			t.Errorf("VersionNewer(%q, %q) = %v, want %v", c.target, c.current, got, c.want)
+		}
+	}
+}

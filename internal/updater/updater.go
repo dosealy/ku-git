@@ -442,6 +442,23 @@ func UpdateDir() (string, error) {
 
 // normalizeVersion strips an optional leading "v" so it round-trips with
 // semver.
+// VersionNewer reports whether target is strictly newer than current,
+// using the same parsing rules as CheckLatest. A target that cannot be
+// parsed is never "newer" (a row pointing at a garbage version is
+// obsolete); a current that cannot be parsed (e.g. "dev") keeps the row
+// — we cannot judge it locally.
+func VersionNewer(target, current string) bool {
+	t, err := semver.NewVersion(normalizeVersion(target))
+	if err != nil {
+		return false
+	}
+	c, err := semver.NewVersion(normalizeVersion(current))
+	if err != nil {
+		return true
+	}
+	return t.GreaterThan(c)
+}
+
 func normalizeVersion(v string) string {
 	if len(v) > 0 && (v[0] == 'v' || v[0] == 'V') {
 		return v[1:]
