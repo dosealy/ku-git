@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.1.6",
+        "releasedAt": "2026-09-11T07:54:17Z",
+        "mandatory": false,
+        "releaseNotes": "工具栏与菜单文案改为纯中文；移除「忽略」功能；修复「放弃」按钮图标偏小问题",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "c839d5d7fb9f7f01fcbab13ac5ab5b3aa45876a17e444bf83c168a1a40cda462",
+            "sig": "YQoB0JAHdxp8Uc06Pl5kRl+dpXpiVr0pHf9b9J4Q2tv6lrPF2W1dRTaIk3U18ux4Agnx0tSLoTYpkXqxE8qlAQ==",
+            "size": 6708670
+          }
+        ]
+      },
+      {
         "version": "1.1.5",
         "releasedAt": "2026-09-11T07:18:11Z",
         "mandatory": false,

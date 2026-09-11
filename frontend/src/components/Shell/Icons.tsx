@@ -195,25 +195,14 @@ export const MergeAbortIcon = (p: IconProps) => (
     </svg>
 );
 
-// "Ignore" icon: a document outline with a diagonal slash across it,
-// the same visual vocabulary as merge-abort but smaller and document-shaped.
-export const IgnoreIcon = (p: IconProps) => (
-    <svg {...svgProps(p)}>
-        <path d="M3.5 2.5h5L12 6v7.5H3.5z" />
-        <path d="M8.5 2.5V6h3.5" />
-        <path d="M3 3l10 10" />
-    </svg>
-);
-
-// "Discard" icon: a rounded-back arrow diving into a document, meaning
-// revert / throw away working changes. Visual pair with TrashIcon for the
-// toolbar: instead of deleting, we "roll back" to the last committed copy.
+// "Discard" icon: an arrow diving into a document from above through a
+// slot in its top edge, meaning revert / throw away working changes.
+// Visual pair with TrashIcon for the toolbar: instead of deleting, we
+// "roll back" to the last committed copy.
 export const DiscardIcon = (p: IconProps) => (
     <svg {...svgProps(p)}>
-        <path d="M3.5 3.5h9v7.5h-9z" />
-        <path d="M7.5 2.5V5" />
-        <path d="M5.5 3.5h4" />
-        <path d="M4.5 9L7 11.5L9.5 9" />
-        <path d="M7 7.2V11.5" />
+        <path d="M5.5 3.5H3v10h10v-10H10.5" />
+        <path d="M8 2V13" />
+        <path d="M5 10.5L8 13L11 10.5" />
     </svg>
 );

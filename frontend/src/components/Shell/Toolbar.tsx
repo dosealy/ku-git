@@ -34,7 +34,6 @@ import {
     FolderPlusIcon,
     FolderTreeIcon,
     HistoryIcon,
-    IgnoreIcon,
     InfoIcon,
     MergeAbortIcon,
     MergeIcon,
@@ -71,7 +70,6 @@ export function Toolbar() {
     const requestUnstage = useStageActionStore((s) => s.requestUnstage);
     const requestDelete = useStageActionStore((s) => s.requestDelete);
     const requestCommit = useStageActionStore((s) => s.requestCommit);
-    const requestIgnore = useStageActionStore((s) => s.requestIgnore);
     const requestDiscard = useStageActionStore((s) => s.requestDiscard);
 
     // Field-level selectors instead of subscribing to the whole store:
@@ -91,9 +89,6 @@ export function Toolbar() {
     const unstageDisabled = noRepo || selectedCount === 0 || !hasStagedSelected;
     const deleteDisabled =
         noRepo || selectedCount === 0 || (!hasUntrackedSelected && !hasUnstagedChangesSelected);
-    // 忽略按钮：只要选中了任何「能被忽略」的文件（未跟踪 / 已修改 / 已暂存且有未暂存修改）
-    // 都启用。纯已暂存（不含未暂存）的文件也允许：先自动取消暂存再加 gitignore。
-    const ignoreDisabled = noRepo || selectedCount === 0;
     // 放弃更改：仅对选中的已跟踪且有未暂存修改的文件有效。
     const discardDisabled = noRepo || selectedCount === 0 || !hasUnstagedChangesSelected;
     // 冲突未解决时提交必然失败（unmerged paths），先禁用；
@@ -240,7 +235,6 @@ export function Toolbar() {
         [
             {icon: <PlusIcon />, title: t('toolbar.stageSelected'), onClick: requestStage, disabled: stageDisabled, text: t('toolbar.stageText')},
             {icon: <MinusIcon />, title: t('toolbar.unstageSelected'), onClick: requestUnstage, disabled: unstageDisabled, text: t('toolbar.unstageText')},
-            {icon: <IgnoreIcon />, title: t('toolbar.ignoreSelected'), onClick: requestIgnore, disabled: ignoreDisabled, text: t('toolbar.ignoreText')},
             {icon: <DiscardIcon />, title: t('toolbar.discardSelected'), onClick: requestDiscard, disabled: discardDisabled, text: t('toolbar.discardText'), danger: true},
             {icon: <TrashIcon />, title: t('toolbar.deleteSelected'), onClick: requestDelete, disabled: deleteDisabled, text: t('toolbar.deleteText'), danger: true},
             {icon: <CommitIcon />, title: t('toolbar.commit'), onClick: requestCommit, disabled: commitDisabled, text: t('toolbar.commitText')},

@@ -3,7 +3,6 @@ import {useTranslation} from 'react-i18next';
 import i18n from '../../i18n';
 import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
 import {
-    AddToGitignore,
     AmendLastCommit,
     CleanUntracked,
     Commit,
@@ -95,9 +94,8 @@ export function StagePanel() {
     const unstageReq = useStageActionStore((s) => s.unstageRequest);
     const deleteReq = useStageActionStore((s) => s.deleteRequest);
     const commitReq = useStageActionStore((s) => s.commitRequest);
-    const ignoreReq = useStageActionStore((s) => s.ignoreRequest);
     const discardReq = useStageActionStore((s) => s.discardRequest);
-    const [handled, setHandled] = useState({stage: 0, unstage: 0, del: 0, commit: 0, ignore: 0, discard: 0});
+    const [handled, setHandled] = useState({stage: 0, unstage: 0, del: 0, commit: 0, discard: 0});
 
     // Always the latest repoPath; lets in-flight Status responses be
     // dropped when the user switched repos before they resolved (a slow
@@ -252,47 +250,6 @@ export function StagePanel() {
         const modified = selectedEntries.filter((e) => e.unstaged && !e.untracked).map((e) => e.path);
         if (modified.length === 0) return;
         setConfirm({kind: 'discard', paths: modified});
-    };
-
-    // 把选中的文件加入 .gitignore。对于已暂存的文件，先自动取消暂存
-    // （否则 gitignore 对它不生效），再追加 pattern。未跟踪的直接加。
-    const ignoreSelected = async () => {
-        if (selectedCount === 0 || !repoPath) return;
-        // 纯「已暂存」条目（无未暂存修改）需要先 unstage，才可能被 .gitignore 生效。
-        // 同时有 staged+unstaged 的条目，也先 unstage 全部 staged 部分。
-        const stagedPaths = selectedEntries.filter((e) => e.staged).map((e) => e.path);
-        const targets = selectedEntries.map((e) => e.path);
-        setError(null);
-        try {
-            if (stagedPaths.length > 0) {
-                await Unstage(repoPath, stagedPaths);
-            }
-            // 逐个写入（后端 AddToGitignore 是单 pattern 接口；避免重复 pattern 可在
-            // 后端做，或前端这里直接顺序调。若需要批量接口以后再加 AddManyToGitignore。）
-            for (const p of targets) {
-                await AddToGitignore(repoPath, p);
-            }
-            log(t('stage.ignoredEntries', {count: targets.length}) + (stagedPaths.length > 0 ? t('stage.ignoredStagedSuffix', {count: stagedPaths.length}) : ''));
-            bumpRefresh();
-        } catch (err) {
-            setError(String(err));
-        }
-    };
-
-    // 忽略单个条目（右键菜单）——直接复用批量逻辑（集合只有一项）。
-    const ignoreOne = async (path: string) => {
-        if (!repoPath) return;
-        const one = entries.find((e) => e.path === path);
-        if (!one) return;
-        setError(null);
-        try {
-            if (one.staged) await Unstage(repoPath, [path]);
-            await AddToGitignore(repoPath, path);
-            log(t('stage.ignoredPath', {path}) + (one.staged ? t('stage.ignoredStagedSuffixSingle') : ''));
-            bumpRefresh();
-        } catch (err) {
-            setError(String(err));
-        }
     };
 
     // 合并/cherry-pick 进行中且冲突已全部解决：即使暂存区没有任何可见
@@ -455,13 +412,6 @@ export function StagePanel() {
             handleCommitClick();
         }
     }, [commitReq, handled.commit]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    useEffect(() => {
-        if (ignoreReq > handled.ignore) {
-            setHandled((h) => ({...h, ignore: ignoreReq}));
-            void ignoreSelected();
-        }
-    }, [ignoreReq, handled.ignore]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (discardReq > handled.discard) {
@@ -635,12 +585,6 @@ export function StagePanel() {
         if (single) {
             items.push({label: t('stage.menuFileHistory'), title: t('stage.menuFileHistoryTitle'), onClick: () => openFileHistory(single.path)});
         }
-        // 忽略
-        items.push({
-            label: n === 1 ? t('stage.menuIgnoreOne') : t('stage.menuIgnoreMany', {count: n}),
-            title: n === 1 ? t('stage.menuIgnoreOneTitle') : t('stage.menuIgnoreManyTitle'),
-            onClick: () => void ignoreSelected(),
-        });
         // 放弃更改（已跟踪且有未暂存修改）
         const discardable = selectedEntries.filter((e) => e.unstaged && !e.untracked);
         if (discardable.length > 0) {
