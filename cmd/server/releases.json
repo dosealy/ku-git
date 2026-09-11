@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.1.2",
+        "releasedAt": "2026-09-11T03:29:03Z",
+        "mandatory": false,
+        "releaseNotes": "KuGit 1.1.2。\n\n- 修复应用内更新下载失败（installer signature verification failed）的问题\n- 注意：1.0.0～1.1.1 的旧版本无法自动更新到本版本，请手动下载安装一次，之后即可恢复正常自动更新\n\nKuGit 1.1.2.\n\n- Fixed in-app updates failing with 'installer signature verification failed'\n- NOTE: versions 1.0.0 - 1.1.1 cannot auto-update to this release; install it manually once, after which auto-updates work again",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "cff3c3da9f46fd4a4fa84693aa496b005cfbf10fbe1c17809d14d210572d116e",
+            "sig": "mbm0pI6JmlTPKJkG8xsxxDadYWkxDqgebb+wPRBGNa1lyIlLHt+8EJjNcGZ9YoGJ6aUrJdmhRo7VwwUcMWg+AQ==",
+            "size": 6706638
+          }
+        ]
+      },
+      {
         "version": "1.1.1",
         "releasedAt": "2026-09-11T02:51:59Z",
         "mandatory": false,

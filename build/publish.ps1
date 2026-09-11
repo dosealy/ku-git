@@ -119,6 +119,24 @@ Then keep $SigningKey OUT of git (it is already .gitignored).
 "@
 }
 
+$keyB64 = (Get-Content $SigningKey -Raw).Trim()
+try { $keyBytes = [Convert]::FromBase64String($keyB64) } catch { throw "signing key '$SigningKey' is not valid base64: $_" }
+if ($keyBytes.Length -ne 64) {
+    throw "signing key '$SigningKey' must decode to a 64-byte Ed25519 private key (seed||pub), got $($keyBytes.Length) bytes"
+}
+$derivedPub = [Convert]::ToBase64String([byte[]]$keyBytes[32..63])
+$updaterGo = Join-Path $PSScriptRoot "..\internal\updater\updater.go"
+if (-not (Test-Path $updaterGo)) { throw "internal/updater/updater.go not found (expected at $updaterGo)" }
+if (-not ((Get-Content $updaterGo -Raw).Contains($derivedPub))) {
+    throw @"
+signing key mismatch: '$SigningKey' derives public key $derivedPub, but
+internal/updater/updater.go does not embed it in ReleasePublicKeyB64. Clients
+built with a different key reject every update with 'installer signature
+verification failed'. Fix the constant or use the matching key.
+"@
+}
+Write-Host "==> signing key matches embedded ReleasePublicKeyB64 ($derivedPub)" -ForegroundColor Green
+
 $sig = & go run ./build/sign -key $SigningKey -in $builtExe
 if ($LASTEXITCODE -ne 0 -or -not $sig) { throw "signing failed" }
 $sig = $sig.Trim()

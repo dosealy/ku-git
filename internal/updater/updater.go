@@ -45,7 +45,7 @@ import (
 // matching private key lives only in the release pipeline
 // (build/.release-signing-key, gitignored). Override at runtime with
 // KUGIT_UPDATE_PUBKEY for staging against a different signer.
-const ReleasePublicKeyB64 = "LCKrJ53ZvCygVTHIG9CB3rguqZAx6OoDYXVtJd07Nck="
+const ReleasePublicKeyB64 = "qB7U80DGfZFbgFFG55wvEF1Qe9vBmoDuVVFELAxWNXQ="
 
 // releasePublicKey returns the configured Ed25519 verification key, or an
 // error when none is set / it is malformed. A missing key is fatal for
