@@ -244,6 +244,39 @@ func (r *Runner) DeleteBranch(ctx context.Context, dir, name string, force bool)
 	return err
 }
 
+// DeleteRemoteTrackingBranch removes the local remote-tracking ref
+// (`git branch -Dr <remote>/<branch>`) without touching the remote server.
+// This is a purely local, reversible operation: the next fetch restores the
+// ref if the branch still exists on the server. Force semantics (-D) are
+// intentional — remote-tracking refs have no unmerged-commit risk since the
+// commits remain reachable from the actual remote.
+func (r *Runner) DeleteRemoteTrackingBranch(ctx context.Context, dir, remote, branch string) error {
+	if err := validateRefArg("remote name", remote); err != nil {
+		return err
+	}
+	if err := validateRefArg("branch name", branch); err != nil {
+		return err
+	}
+	_, err := r.RunAsUser(ctx, dir, "branch", "-Dr", "--", remote+"/"+branch)
+	return err
+}
+
+// DeleteRemoteBranchOnServer deletes the branch on the remote server itself
+// (`git push <remote> --delete refs/heads/<branch>`). The fully qualified
+// ref keeps the refspec inside the heads namespace regardless of the branch
+// name. A successful push also drops the local remote-tracking ref, so the
+// branch disappears from the branch tree on both sides at once.
+func (r *Runner) DeleteRemoteBranchOnServer(ctx context.Context, dir, remote, branch string, onLine func(string)) error {
+	if err := validateRefArg("remote name", remote); err != nil {
+		return err
+	}
+	if err := validateRefArg("branch name", branch); err != nil {
+		return err
+	}
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "push", "--progress", "--delete", "--", remote, "refs/heads/"+branch)
+	return err
+}
+
 // RenameBranch renames a local branch (`git branch -m`).
 func (r *Runner) RenameBranch(ctx context.Context, dir, oldName, newName string) error {
 	if err := validateRefArg("original branch name", oldName); err != nil {

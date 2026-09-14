@@ -568,6 +568,81 @@ func TestRepoServiceDeleteBranchNotMerged(t *testing.T) {
 	}
 }
 
+func TestRepoServiceDeleteRemoteBranch(t *testing.T) {
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
+
+	bareDir := t.TempDir()
+	bareCmd := exec.Command("git", "init", "--bare", "-b", "main")
+	bareCmd.Dir = bareDir
+	if out, err := bareCmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init --bare failed: %v\n%s", err, out)
+	}
+
+	dir := initTestRepo(t)
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, out)
+		}
+	}
+	run("checkout", "--", ".")
+	run("clean", "-fd")
+	run("remote", "add", "origin", bareDir)
+	run("push", "origin", "HEAD:main", "HEAD:feature")
+
+	hasRemoteRef := func(list *BranchList, name string) bool {
+		for _, r := range list.Remote {
+			if r == name {
+				return true
+			}
+		}
+		return false
+	}
+	serverHasBranch := func(name string) bool {
+		cmd := exec.Command("git", "rev-parse", "--verify", "--quiet", "refs/heads/"+name)
+		cmd.Dir = bareDir
+		return cmd.Run() == nil
+	}
+
+	svc := NewRepoService(gitcli.NewRunner(""))
+
+	// Local-only delete: tracking ref gone, branch still on the server.
+	branches, err := svc.DeleteRemoteBranch(dir, "origin", "feature", false)
+	if err != nil {
+		t.Fatalf("DeleteRemoteBranch(fromServer=false) error = %v", err)
+	}
+	if hasRemoteRef(branches, "origin/feature") {
+		t.Errorf("remote list after local delete still has 'origin/feature': %+v", branches.Remote)
+	}
+	if !serverHasBranch("feature") {
+		t.Error("branch 'feature' deleted on server by a local-only delete")
+	}
+
+	// Fetch restores the tracking ref since the branch still exists remotely.
+	if err := svc.Fetch(dir); err != nil {
+		t.Fatalf("Fetch() error = %v", err)
+	}
+	if branches, err = svc.ListBranches(dir); err != nil {
+		t.Fatalf("ListBranches() error = %v", err)
+	} else if !hasRemoteRef(branches, "origin/feature") {
+		t.Errorf("Fetch() did not restore 'origin/feature': %+v", branches.Remote)
+	}
+
+	// Server delete: branch gone locally and on the server.
+	branches, err = svc.DeleteRemoteBranch(dir, "origin", "feature", true)
+	if err != nil {
+		t.Fatalf("DeleteRemoteBranch(fromServer=true) error = %v", err)
+	}
+	if hasRemoteRef(branches, "origin/feature") {
+		t.Errorf("remote list after server delete still has 'origin/feature': %+v", branches.Remote)
+	}
+	if serverHasBranch("feature") {
+		t.Error("branch 'feature' still exists on server after DeleteRemoteBranch(fromServer=true)")
+	}
+}
+
 func TestDetectRepoStateMerging(t *testing.T) {
 	dir := initTestRepo(t)
 	run := func(args ...string) {

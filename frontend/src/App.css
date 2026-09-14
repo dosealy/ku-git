@@ -1683,6 +1683,17 @@ input {
     margin: 0;
 }
 
+/* 确认框内的可选勾选项（如删除远程分支时的「同步删除远程」）。 */
+.confirm-dialog-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    user-select: none;
+    margin: 0.35rem 0 0.1rem;
+}
+
 .tracking-branch-list {
     list-style: none;
     margin: 0.5rem 0;

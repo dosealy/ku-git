@@ -1654,6 +1654,25 @@ func (s *RepoService) DeleteBranch(repoPath, name string, force bool) (*BranchLi
 	return s.ListBranches(repoPath)
 }
 
+// DeleteRemoteBranch deletes a remote branch entry from the branch tree.
+// fromServer=false removes only the local remote-tracking ref (`git branch
+// -Dr`), which the next fetch restores if the branch still exists on the
+// server. fromServer=true deletes the branch on the remote server itself
+// (`git push --delete`), which also drops the local tracking ref. Returns
+// the refreshed branch list.
+func (s *RepoService) DeleteRemoteBranch(repoPath, remote, branch string, fromServer bool) (*BranchList, error) {
+	if fromServer {
+		if err := s.withAuthRetry(func() error {
+			return s.runner.DeleteRemoteBranchOnServer(context.Background(), repoPath, remote, branch, func(line string) { s.emitProgress("push", line) })
+		}); err != nil {
+			return nil, err
+		}
+	} else if err := s.runner.DeleteRemoteTrackingBranch(context.Background(), repoPath, remote, branch); err != nil {
+		return nil, err
+	}
+	return s.ListBranches(repoPath)
+}
+
 // RenameBranch renames a local branch and returns the refreshed branch list.
 func (s *RepoService) RenameBranch(repoPath, oldName, newName string) (*BranchList, error) {
 	if err := s.runner.RenameBranch(context.Background(), repoPath, oldName, newName); err != nil {

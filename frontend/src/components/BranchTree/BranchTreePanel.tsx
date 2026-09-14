@@ -8,6 +8,7 @@ import {
     CreateBranch,
     CreateTag,
     DeleteBranch,
+    DeleteRemoteBranch,
     DeleteTag,
     FetchRemote,
     ListBranches,
@@ -130,6 +131,8 @@ export function BranchTreePanel() {
 
     const [remoteMenu, setRemoteMenu] = useState<{x: number; y: number; name: string; url: string} | null>(null);
     const [remoteBranchMenu, setRemoteBranchMenu] = useState<{x: number; y: number; remote: string; branch: string} | null>(null);
+    // 待删除的远程分支（null = 关闭确认框）。
+    const [deleteRemoteBranchConfirm, setDeleteRemoteBranchConfirm] = useState<{remote: string; branch: string} | null>(null);
     const [removeRemoteConfirm, setRemoveRemoteConfirm] = useState<string | null>(null);
     const [trackingPicker, setTrackingPicker] = useState<string | null>(null);
     // "推送到…" 对话框：保存待推送的本地分支（null = 关闭）。
@@ -243,6 +246,25 @@ export function BranchTreePanel() {
                 toast.error(message);
                 setDeleteConfirm(null);
             }
+        }
+    };
+
+    // 删除远程分支：默认仅删除本地跟踪引用，勾选「同步删除远程」后同时删除远程仓库上的分支。
+    const confirmDeleteRemoteBranch = async (alsoDeleteRemote: boolean) => {
+        if (!repoPath || !deleteRemoteBranchConfirm) return;
+        const {remote, branch} = deleteRemoteBranchConfirm;
+        setDeleteRemoteBranchConfirm(null);
+        const ref = `${remote}/${branch}`;
+        try {
+            const result = await DeleteRemoteBranch(repoPath, remote, branch, alsoDeleteRemote);
+            setBranches(result);
+            if (alsoDeleteRemote) {
+                log(t('branchtree.deletedRemoteBranchOnServer', {ref}));
+            } else {
+                log(t('branchtree.deletedRemoteBranchLocal', {ref}));
+            }
+        } catch (err) {
+            toast.error(String(err));
         }
     };
 
@@ -958,6 +980,14 @@ export function BranchTreePanel() {
                                 void fetchRemote(remote);
                             },
                         },
+                        {
+                            label: t('branchtree.deleteRemoteBranchMenu'),
+                            danger: true,
+                            onClick: () => {
+                                setDeleteRemoteBranchConfirm({remote: remoteBranchMenu.remote, branch: remoteBranchMenu.branch});
+                                setRemoteBranchMenu(null);
+                            },
+                        },
                     ]}
                     onClose={() => setRemoteBranchMenu(null)}
                 />
@@ -1091,6 +1121,17 @@ export function BranchTreePanel() {
                     confirmLabel={t('branchtree.forceDelete')}
                     onConfirm={confirmDelete}
                     onCancel={() => setDeleteConfirm(null)}
+                />
+            )}
+
+            {deleteRemoteBranchConfirm && (
+                <ConfirmDialog
+                    title={t('branchtree.deleteRemoteBranchConfirmTitle')}
+                    message={t('branchtree.deleteRemoteBranchConfirmMessage', {ref: `${deleteRemoteBranchConfirm.remote}/${deleteRemoteBranchConfirm.branch}`})}
+                    checkboxLabel={t('branchtree.deleteRemoteBranchCheckbox')}
+                    confirmLabel={t('common.delete')}
+                    onConfirm={confirmDeleteRemoteBranch}
+                    onCancel={() => setDeleteRemoteBranchConfirm(null)}
                 />
             )}
 

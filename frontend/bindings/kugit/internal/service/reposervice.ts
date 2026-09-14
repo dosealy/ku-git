@@ -361,6 +361,20 @@ export function DeleteGroup(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * DeleteRemoteBranch deletes a remote branch entry from the branch tree.
+ * fromServer=false removes only the local remote-tracking ref (`git branch
+ * -Dr`), which the next fetch restores if the branch still exists on the
+ * server. fromServer=true deletes the branch on the remote server itself
+ * (`git push --delete`), which also drops the local tracking ref. Returns
+ * the refreshed branch list.
+ */
+export function DeleteRemoteBranch(repoPath: string, remote: string, branch: string, fromServer: boolean): $CancellablePromise<$models.BranchList | null> {
+    return $Call.ByID(24495355, repoPath, remote, branch, fromServer).then(($result: any) => {
+        return $$createType20($result);
+    });
+}
+
+/**
  * DeleteTag removes a local tag and returns the refreshed tag list.
  */
 export function DeleteTag(repoPath: string, name: string): $CancellablePromise<$models.TagInfo[]> {
