@@ -28,31 +28,37 @@ func ParseProgressLine(line string) (phase string, percent int, ok bool) {
 	return strings.TrimSpace(m[1]), p, true
 }
 
-// Fetch runs `git fetch --all --progress`, streaming progress lines to
-// onLine as they arrive.
+// Fetch runs `git fetch --all --prune --progress`, streaming progress lines
+// to onLine as they arrive. --prune drops remote-tracking refs whose branch
+// was deleted on the server, so deleted remote branches disappear from the
+// branch tree after every fetch instead of lingering forever.
 func (r *Runner) Fetch(ctx context.Context, dir string, onLine func(string)) error {
-	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "fetch", "--all", "--progress")
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "fetch", "--all", "--prune", "--progress")
 	return err
 }
 
-// FetchRemote runs `git fetch <remote> --progress`, refreshing remote-tracking
-// branches under the given remote only.
+// FetchRemote runs `git fetch <remote> --prune --progress`, refreshing
+// remote-tracking branches under the given remote only. --prune also drops
+// refs under this remote that no longer exist on the server.
 func (r *Runner) FetchRemote(ctx context.Context, dir, remote string, onLine func(string)) error {
 	if err := validateRefArg("remote name", remote); err != nil {
 		return err
 	}
-	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "fetch", "--progress", "--", remote)
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "fetch", "--prune", "--progress", "--", remote)
 	return err
 }
 
-// Pull runs `git pull --progress` against the current branch's upstream.
+// Pull runs `git pull --prune --progress` against the current branch's
+// upstream. --prune applies to the pull's fetch phase, keeping remote-tracking
+// refs in sync (deleted remote branches disappear) on every pull too.
 func (r *Runner) Pull(ctx context.Context, dir string, onLine func(string)) error {
-	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "pull", "--progress")
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "pull", "--prune", "--progress")
 	return err
 }
 
-// PullBranch runs `git pull <remote> <branch> --progress`, fetching the given
-// remote branch and merging it into the current branch.
+// PullBranch runs `git pull <remote> <branch> --prune --progress`, fetching
+// the given remote branch and merging it into the current branch. --prune
+// keeps the remote's other tracking refs in sync during the fetch phase.
 func (r *Runner) PullBranch(ctx context.Context, dir, remote, branch string, onLine func(string)) error {
 	if err := validateRefArg("remote name", remote); err != nil {
 		return err
@@ -60,7 +66,7 @@ func (r *Runner) PullBranch(ctx context.Context, dir, remote, branch string, onL
 	if err := validateRefArg("branch name", branch); err != nil {
 		return err
 	}
-	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "pull", "--progress", "--", remote, branch)
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "pull", "--prune", "--progress", "--", remote, branch)
 	return err
 }
 

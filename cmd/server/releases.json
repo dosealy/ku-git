@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.1.7",
+        "releasedAt": "2026-09-14T06:07:17Z",
+        "mandatory": false,
+        "releaseNotes": "拉取/获取自动清理已删除的远程分支；修复右键推送到追踪分支的目标",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "99a42098a1d7743d7a1e6a4af489b54be94a4d301baa022fc06c7e0ae971d70a",
+            "sig": "qQD85T7bBsvNEBkNsRmTf8s/TVDoQh5C1l/ZAH9duj3ug+Jhunvjxz6GPMRxQps9p94ITVLjQ4feaxMxX0TBBQ==",
+            "size": 6708865
+          }
+        ]
+      },
+      {
         "version": "1.1.6",
         "releasedAt": "2026-09-11T07:54:17Z",
         "mandatory": false,

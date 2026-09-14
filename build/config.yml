@@ -8,7 +8,7 @@ info:
   description: "KuGit Desktop Git Client"
   copyright: "(c) 2026, dongxingli"
   comments: "KuGit - A Git Desktop Client"
-  version: "1.1.6"
+  version: "1.1.7"
 
 # Dev mode configuration
 dev_mode:

@@ -474,10 +474,12 @@ export function BranchTreePanel() {
         }
     };
 
-    // "推送"快捷项：从 upstream（"origin/main"）解析出 remote 名，然后
-    // 显式调用 `git push <remote> <branch>`，这样无论该本地分支是否
-    // 是当前 HEAD 都能推。如果该分支没有 upstream，菜单项本身就会被
-    // 禁用，所以这里不用再兜底。
+    // "推送"快捷项：从 upstream（"origin/main"）解析出 remote 名与远端
+    // 分支名，推 `git push <remote> <branch>:<upstream 的远端分支>`，这样
+    // 无论该本地分支是否是当前 HEAD 都能推，且目标始终是 upstream 指向
+    // 的远端分支——本地分支与追踪分支不同名（如 dev 追踪 origin/main）
+    // 时也不会推错。如果该分支没有 upstream，菜单项本身就会被禁用，
+    // 所以这里不用再兜底。
     const pushToUpstream = async (branch: string) => {
         if (!repoPath) return;
         const info = branches?.local.find((b) => b.name === branch);
@@ -488,7 +490,8 @@ export function BranchTreePanel() {
             return;
         }
         const remote = info.upstream.slice(0, slash);
-        runPush('push', branch, remote, branch);
+        const remoteBranch = info.upstream.slice(slash + 1);
+        runPush('push', branch, remote, remoteBranch);
     };
 
     // "拉取"快捷项：与 pushToUpstream 对称，从 upstream（"origin/main"）
