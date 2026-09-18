@@ -57,7 +57,8 @@
       "repos": "仓库",
       "branches": "分支",
       "worktree": "工作树",
-      "stage": "文件",
+      "stage": "变更",
+      "fileBrowser": "文件",
       "diff": "差异",
       "graph": "提交历史",
       "commitDetail": "提交详情"
@@ -81,7 +82,8 @@
       "repos": "显示仓库",
       "branches": "显示分支",
       "worktree": "显示工作树",
-      "stage": "显示文件",
+      "stage": "显示变更",
+      "fileBrowser": "显示文件",
       "graph": "显示提交历史",
       "diff": "显示差异",
       "commitDetail": "显示提交详情",
@@ -781,6 +783,7 @@
       "invalid_path": "非法路径：{{stderr}}",
       "unc_unsupported": "不支持网络路径（UNC）。",
       "dir_missing": "目录不存在：{{stderr}}",
+      "path_missing": "路径不存在：{{stderr}}",
       "not_a_dir": "该路径不是目录。",
       "outside_repos": "路径不在任何已登记的仓库内。"
     },
@@ -916,6 +919,16 @@
   "filehistory": {
     "title": "文件历史：{{path}}",
     "historyTab": "提交历史",
-    "emptyHistory": "没有历史记录"
+    "emptyHistory": "没有历史记录",
+    "maximize": "全屏",
+    "maximizeTitle": "全屏显示（Esc 还原）",
+    "restore": "还原",
+    "restoreTitle": "还原窗口（Esc）"
+  },
+  "filebrowser": {
+    "noRepo": "请先在左侧“仓库”面板选择一个仓库",
+    "root": "仓库根目录",
+    "empty": "此目录下没有文件",
+    "menuBlame": "查看 Blame"
   }
 }

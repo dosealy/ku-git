@@ -563,6 +563,15 @@ func (s *RepoService) ListTreeEntries(repoPath string, relPath string) ([]gitcli
 	return s.runner.ListTreeEntries(context.Background(), repoPath, relPath)
 }
 
+// ListDirFiles returns the regular files directly inside relPath in
+// repoPath ("" = repo root), one level per call. Backs the file browser
+// panel: unlike ListTreeEntries (folders/submodules only, for the repo
+// tree navigator), this lists actual files so the panel can show what's
+// in the directory the user clicked, then offer Blame/file-history on them.
+func (s *RepoService) ListDirFiles(repoPath string, relPath string) ([]gitcli.DirFileEntry, error) {
+	return s.runner.ListDirFiles(context.Background(), repoPath, relPath)
+}
+
 // DiffFile returns the line-level diff for a single path: working tree vs
 // index when staged is false, index vs HEAD when staged is true.
 func (s *RepoService) DiffFile(repoPath, path string, staged bool) (*gitmodel.FileDiff, error) {
@@ -768,35 +777,70 @@ func (s *RepoService) OpenInExplorer(dir string) error {
 	return exec.Command("explorer.exe", clean).Start()
 }
 
+// RevealPathInExplorer opens the system file manager for entryPath
+// (repo-relative, forward slashes) inside repoPath — the "变更"/"文件"
+// panels' "在资源管理器中打开" context menu item, which unlike
+// OpenInExplorer targets a single file, not a directory. A directory is
+// opened directly; a file is opened with its parent folder shown and the
+// file itself selected/highlighted (`explorer.exe /select,<path>`).
+func (s *RepoService) RevealPathInExplorer(repoPath, entryPath string) error {
+	if repoPath == "" || entryPath == "" {
+		return nil
+	}
+	abs, isDir, err := s.resolveRepoLocalPath(filepath.Join(repoPath, filepath.FromSlash(entryPath)))
+	if err != nil {
+		return err
+	}
+	if isDir {
+		return exec.Command("explorer.exe", abs).Start()
+	}
+	return exec.Command("explorer.exe", "/select,"+abs).Start()
+}
+
 // resolveRepoLocalDir validates that dir is an existing local directory
 // that lies within (or is) one of the registered repositories, and
 // returns its cleaned absolute form. UNC paths, non-existent paths,
 // files, and paths outside every registered repo are rejected.
 func (s *RepoService) resolveRepoLocalDir(dir string) (string, error) {
-	abs, err := filepath.Abs(filepath.Clean(dir))
+	abs, isDir, err := s.resolveRepoLocalPath(dir)
 	if err != nil {
-		return "", i18n.Newf("service.explorer.invalid_path", err, "")
+		return "", err
+	}
+	if !isDir {
+		return "", i18n.New("service.explorer.not_a_dir")
+	}
+	return abs, nil
+}
+
+// resolveRepoLocalPath validates that path is an existing local file or
+// directory lying within (or equal to) one of the registered
+// repositories, and returns its cleaned absolute form plus whether it is
+// a directory. UNC paths, non-existent paths, and paths outside every
+// registered repo are rejected. Shared by resolveRepoLocalDir
+// (directory-only callers like OpenInExplorer) and RevealPathInExplorer
+// (files and directories both).
+func (s *RepoService) resolveRepoLocalPath(path string) (abs string, isDir bool, err error) {
+	abs, err = filepath.Abs(filepath.Clean(path))
+	if err != nil {
+		return "", false, i18n.Newf("service.explorer.invalid_path", err, "")
 	}
 	if strings.HasPrefix(abs, `\\`) || strings.HasPrefix(abs, `//`) {
-		return "", i18n.New("service.explorer.unc_unsupported")
+		return "", false, i18n.New("service.explorer.unc_unsupported")
 	}
 	fi, err := os.Stat(abs)
 	if err != nil {
-		return "", i18n.Newf("service.explorer.dir_missing", err, "")
-	}
-	if !fi.IsDir() {
-		return "", i18n.New("service.explorer.not_a_dir")
+		return "", false, i18n.Newf("service.explorer.path_missing", err, "")
 	}
 	for _, r := range s.state.Repos {
-		root, err := filepath.Abs(filepath.Clean(r.Path))
-		if err != nil {
+		root, rootErr := filepath.Abs(filepath.Clean(r.Path))
+		if rootErr != nil {
 			continue
 		}
 		if pathWithin(root, abs) {
-			return abs, nil
+			return abs, fi.IsDir(), nil
 		}
 	}
-	return "", i18n.New("service.explorer.outside_repos")
+	return "", false, i18n.New("service.explorer.outside_repos")
 }
 
 // pathWithin reports whether target is root itself or nested under it,

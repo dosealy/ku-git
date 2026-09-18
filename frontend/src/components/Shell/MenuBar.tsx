@@ -171,6 +171,7 @@ export function MenuBar({gitVersion}: {gitVersion: string}) {
                 {label: t('menu.view.branches'), onClick: () => selectTab('tab-branches')},
                 {label: t('menu.view.worktree'), onClick: () => selectTab('tab-worktree')},
                 {label: t('menu.view.stage'), onClick: () => selectTab('tab-stage')},
+                {label: t('menu.view.fileBrowser'), onClick: () => selectTab('tab-file-browser')},
                 {label: t('menu.view.graph'), onClick: () => selectTab('tab-graph')},
                 {label: t('menu.view.diff'), onClick: () => selectTab('tab-diff')},
                 {label: t('menu.view.commitDetail'), onClick: () => selectTab('tab-commit-detail')},

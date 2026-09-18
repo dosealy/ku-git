@@ -154,3 +154,47 @@ func (r *Runner) ListTreeEntries(ctx context.Context, dir string, relPath string
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
 	return entries, nil
 }
+
+// DirFileEntry is one regular file directly inside a browsed directory,
+// for the file-browser panel. Sibling of TreeEntry, which is folders and
+// submodules only (the repo-tree navigator deliberately excludes files).
+type DirFileEntry struct {
+	Name string `json:"name"`
+	Path string `json:"path"` // repo-relative, forward slashes
+}
+
+// ListDirFiles lists the regular files directly inside relPath
+// (repo-relative, forward slashes; "" is the repo root), one level per
+// call - same lazy, one-folder-at-a-time contract as ListTreeEntries.
+func (r *Runner) ListDirFiles(ctx context.Context, dir string, relPath string) ([]DirFileEntry, error) {
+	if relPath != "" {
+		clean := filepath.Clean(filepath.FromSlash(relPath))
+		if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+			return nil, fmt.Errorf("invalid tree path %q", relPath)
+		}
+	}
+
+	abs := dir
+	if relPath != "" {
+		abs = filepath.Join(dir, filepath.FromSlash(relPath))
+	}
+	files, err := os.ReadDir(abs)
+	if err != nil {
+		return nil, err
+	}
+
+	entries := make([]DirFileEntry, 0, len(files))
+	for _, f := range files {
+		if f.IsDir() {
+			continue
+		}
+		name := f.Name()
+		rel := name
+		if relPath != "" {
+			rel = relPath + "/" + name
+		}
+		entries = append(entries, DirFileEntry{Name: name, Path: rel})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+	return entries, nil
+}

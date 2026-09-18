@@ -15,14 +15,15 @@ interface PanelDef {
     siblingHome?: string;
 }
 
-// All six panels live directly in the main layout tree (three-column
-// layout, no borders / subLayouts), so a closed tab is always restorable
-// with a plain addTab - no model rebuilds needed.
+// All panels live directly in the main layout tree (three-column layout,
+// no borders / subLayouts), so a closed tab is always restorable with a
+// plain addTab - no model rebuilds needed.
 const PANELS: PanelDef[] = [
     {tabId: 'tab-repos', name: 'shell.panels.repos', component: 'repos', homeId: 'tabset-repos', siblingHome: 'tabset-branches'},
     {tabId: 'tab-branches', name: 'shell.panels.branches', component: 'branches', homeId: 'tabset-branches', siblingHome: 'tabset-repos'},
     {tabId: 'tab-worktree', name: 'shell.panels.worktree', component: 'worktree', homeId: 'tabset-branches', siblingHome: 'tabset-repos'},
     {tabId: 'tab-stage', name: 'shell.panels.stage', component: 'stage', homeId: 'tabset-files', siblingHome: 'tabset-graph'},
+    {tabId: 'tab-file-browser', name: 'shell.panels.fileBrowser', component: 'fileBrowser', homeId: 'tabset-files', siblingHome: 'tabset-graph'},
     {tabId: 'tab-graph', name: 'shell.panels.graph', component: 'graph', homeId: 'tabset-graph', siblingHome: 'tabset-files'},
     {tabId: 'tab-diff', name: 'shell.panels.diff', component: 'diff', homeId: 'tabset-diff', siblingHome: 'tabset-commit-detail'},
     {tabId: 'tab-commit-detail', name: 'shell.panels.commitDetail', component: 'commitDetail', homeId: 'tabset-commit-detail', siblingHome: 'tabset-diff'},

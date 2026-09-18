@@ -9,13 +9,13 @@ import type {IJsonModel} from 'flexlayout-react';
  *
  *   row(HORZ)
  *   ├── row(VERT) 左列:   仓库(上) + 分支(下)
- *   ├── row(VERT) 中列:   文件(上) + 提交历史(下)
+ *   ├── row(VERT) 中列:   变更/文件(上，同一 tabset 两个 tab) + 提交历史(下)
  *   └── row(VERT) 右列:   差异(上) + 提交详情(下)
  *
  * 为什么放弃 border/subLayout：这是 flexlayout 的三选一取舍。border 标签列
  * 能收起整列但内部 tab 只能层叠无法上下分割；subLayout 内部能自由分割但
  * 内部 tab 被锁死（canDockToLayout 拒绝跨 subLayout 移动）。只有"普通
- * row"两者兼得：六个 tab 全在主布局树里，任意拖拽（拖进左列、拖到中间、
+ * row"两者兼得：七个 tab 全在主布局树里，任意拖拽（拖进左列、拖到中间、
  * 拖出成新分割都行）。代价是没有边缘标签列和整列收起。
  *
  * 左/右列的 weight 是相对比例（左右各 21、中间 58，左右各约五分之一），
@@ -61,6 +61,7 @@ export const defaultLayout: IJsonModel = {
                         id: 'tabset-files',
                         children: [
                             {type: 'tab', id: 'tab-stage', name: 'shell.panels.stage', component: 'stage'},
+                            {type: 'tab', id: 'tab-file-browser', name: 'shell.panels.fileBrowser', component: 'fileBrowser'},
                         ],
                     },
                     {

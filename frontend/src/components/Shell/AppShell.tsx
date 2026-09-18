@@ -5,6 +5,7 @@ import {RepoTreePanel} from '../RepoTree/RepoTreePanel';
 import {BranchTreePanel} from '../BranchTree/BranchTreePanel';
 import {WorktreePanel} from '../Worktree/WorktreePanel';
 import {StagePanel} from '../StagePanel/StagePanel';
+import {FileBrowserPanel} from '../FileBrowser/FileBrowserPanel';
 import {DiffViewContainer} from '../DiffView/DiffViewContainer';
 import {CommitGraphView} from '../CommitGraph/CommitGraphView';
 import {CommitDetailPanel} from '../CommitGraph/CommitDetailPanel';
@@ -24,6 +25,7 @@ const PANEL_NAME_KEYS: Record<string, string> = {
     branches: 'shell.panels.branches',
     worktree: 'shell.panels.worktree',
     stage: 'shell.panels.stage',
+    fileBrowser: 'shell.panels.fileBrowser',
     diff: 'shell.panels.diff',
     graph: 'shell.panels.graph',
     commitDetail: 'shell.panels.commitDetail',
@@ -106,6 +108,8 @@ function factory(node: TabNode) {
                 return wrap(label, <WorktreePanel />);
             case 'stage':
                 return wrap(label, <StagePanel />);
+            case 'fileBrowser':
+                return wrap(label, <FileBrowserPanel />);
             case 'diff':
                 return wrap(label, <DiffViewContainer />);
             case 'graph':

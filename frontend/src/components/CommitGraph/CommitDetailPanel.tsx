@@ -5,6 +5,8 @@ import {CommitDetail} from '../../../bindings/kugit/internal/service/reposervice
 import i18n from '../../i18n';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useCommitGraphStore} from '../../state/commitGraphStore';
+import {ContextMenu, type ContextMenuItem} from '../Shell/ContextMenu';
+import {FileHistoryDialog} from '../StagePanel/FileHistoryDialog';
 
 function formatDate(iso: string): string {
     try {
@@ -30,6 +32,8 @@ export function CommitDetailPanel() {
     const setSelectedCommitFile = useActiveRepoStore((s) => s.setSelectedCommitFile);
     const [detail, setDetail] = useState<gitmodel.CommitDetail | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [menu, setMenu] = useState<{x: number; y: number; path: string} | null>(null);
+    const [historyPath, setHistoryPath] = useState<string | null>(null);
 
     useEffect(() => {
         if (!repoPath || !selectedSHA) {
@@ -88,6 +92,10 @@ export function CommitDetailPanel() {
                                 if (f.binary) return;
                                 setSelectedCommitFile({sha: commit.sha, path: f.path});
                             }}
+                            onContextMenu={(e) => {
+                                e.preventDefault();
+                                setMenu({x: e.clientX, y: e.clientY, path: f.path});
+                            }}
                             title={f.binary ? t('graph.detail.binaryTitle') : f.path}
                         >
                             <span className="tree-row-main">{name}</span>
@@ -104,6 +112,25 @@ export function CommitDetailPanel() {
                 })}
                 {(files ?? []).length === 0 && <li className="tree-row empty">{t('graph.detail.noChanges')}</li>}
             </ul>
+            {menu && (
+                <ContextMenu
+                    x={menu.x}
+                    y={menu.y}
+                    items={
+                        [
+                            {
+                                label: t('stage.menuFileHistory'),
+                                title: t('stage.menuFileHistoryTitle'),
+                                onClick: () => setHistoryPath(menu.path),
+                            },
+                        ] satisfies ContextMenuItem[]
+                    }
+                    onClose={() => setMenu(null)}
+                />
+            )}
+            {historyPath && repoPath && (
+                <FileHistoryDialog repoPath={repoPath} path={historyPath} onClose={() => setHistoryPath(null)} />
+            )}
         </div>
     );
 }

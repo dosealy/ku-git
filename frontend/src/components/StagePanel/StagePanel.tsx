@@ -11,6 +11,7 @@ import {
     OpenMergeTool,
     ResolveConflictOurs,
     ResolveConflictTheirs,
+    RevealPathInExplorer,
     Stage,
     StashPush,
     Status,
@@ -86,6 +87,17 @@ export function StagePanel() {
     const [conflictPath, setConflictPath] = useState<string | null>(null);
 
     const openFileHistory = (path: string) => setHistoryPath(path);
+
+    // 右键"在资源管理器中打开"：path 是仓库相对路径，交给后端拼绝对路径
+    // 并做仓库归属校验（RevealPathInExplorer 同时接受文件与目录）。
+    const revealInExplorer = async (path: string) => {
+        if (!repoPath) return;
+        try {
+            await RevealPathInExplorer(repoPath, path);
+        } catch (err) {
+            toast.error(String(err));
+        }
+    };
 
     // Toolbar-driven action requests. We snapshot the current request count
     // and only react to a value that's strictly larger than the last one we
@@ -584,6 +596,7 @@ export function StagePanel() {
         // 文件历史（仅单文件）
         if (single) {
             items.push({label: t('stage.menuFileHistory'), title: t('stage.menuFileHistoryTitle'), onClick: () => openFileHistory(single.path)});
+            items.push({label: t('repotree.openInExplorer'), onClick: () => revealInExplorer(single.path)});
         }
         // 放弃更改（已跟踪且有未暂存修改）
         const discardable = selectedEntries.filter((e) => e.unstaged && !e.untracked);

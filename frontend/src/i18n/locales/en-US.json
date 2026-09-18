@@ -57,7 +57,8 @@
       "repos": "Repos",
       "branches": "Branches",
       "worktree": "Worktrees",
-      "stage": "Files",
+      "stage": "Changes",
+      "fileBrowser": "Files",
       "diff": "Diff",
       "graph": "History",
       "commitDetail": "Commit detail"
@@ -81,7 +82,8 @@
       "repos": "Show repos",
       "branches": "Show branches",
       "worktree": "Show worktrees",
-      "stage": "Show files",
+      "stage": "Show changes",
+      "fileBrowser": "Show files",
       "graph": "Show history",
       "diff": "Show diff",
       "commitDetail": "Show commit detail",
@@ -781,6 +783,7 @@
       "invalid_path": "Invalid path: {{stderr}}",
       "unc_unsupported": "Network paths (UNC) are not supported.",
       "dir_missing": "Directory does not exist: {{stderr}}",
+      "path_missing": "Path does not exist: {{stderr}}",
       "not_a_dir": "The path is not a directory.",
       "outside_repos": "The path is outside every registered repository."
     },
@@ -916,6 +919,16 @@
   "filehistory": {
     "title": "File history: {{path}}",
     "historyTab": "Commit history",
-    "emptyHistory": "No history"
+    "emptyHistory": "No history",
+    "maximize": "Maximize",
+    "maximizeTitle": "Maximize (Esc to restore)",
+    "restore": "Restore",
+    "restoreTitle": "Restore window (Esc)"
+  },
+  "filebrowser": {
+    "noRepo": "Select a repository in the Repos panel on the left first",
+    "root": "Repository root",
+    "empty": "No files in this directory",
+    "menuBlame": "View blame"
   }
 }

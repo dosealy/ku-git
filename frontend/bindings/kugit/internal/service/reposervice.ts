@@ -578,11 +578,24 @@ export function ListCredentials(): $CancellablePromise<$models.CredentialInfo[]>
 }
 
 /**
+ * ListDirFiles returns the regular files directly inside relPath in
+ * repoPath ("" = repo root), one level per call. Backs the file browser
+ * panel: unlike ListTreeEntries (folders/submodules only, for the repo
+ * tree navigator), this lists actual files so the panel can show what's
+ * in the directory the user clicked, then offer Blame/file-history on them.
+ */
+export function ListDirFiles(repoPath: string, relPath: string): $CancellablePromise<gitcli$0.DirFileEntry[]> {
+    return $Call.ByID(27155960, repoPath, relPath).then(($result: any) => {
+        return $$createType36($result);
+    });
+}
+
+/**
  * ListGroups returns all repo groups.
  */
 export function ListGroups(): $CancellablePromise<appstate$0.Group[]> {
     return $Call.ByID(249762334).then(($result: any) => {
-        return $$createType35($result);
+        return $$createType37($result);
     });
 }
 
@@ -592,7 +605,7 @@ export function ListGroups(): $CancellablePromise<appstate$0.Group[]> {
  */
 export function ListRefDecorations(repoPath: string): $CancellablePromise<gitcli$0.Decoration[]> {
     return $Call.ByID(2036849782, repoPath).then(($result: any) => {
-        return $$createType37($result);
+        return $$createType39($result);
     });
 }
 
@@ -601,7 +614,7 @@ export function ListRefDecorations(repoPath: string): $CancellablePromise<gitcli
  */
 export function ListReflog(repoPath: string): $CancellablePromise<gitcli$0.ReflogEntry[]> {
     return $Call.ByID(3573144711, repoPath).then(($result: any) => {
-        return $$createType39($result);
+        return $$createType41($result);
     });
 }
 
@@ -611,7 +624,7 @@ export function ListReflog(repoPath: string): $CancellablePromise<gitcli$0.Reflo
  */
 export function ListRemoteTrackingBranches(repoPath: string): $CancellablePromise<string[]> {
     return $Call.ByID(3364035409, repoPath).then(($result: any) => {
-        return $$createType40($result);
+        return $$createType42($result);
     });
 }
 
@@ -629,7 +642,7 @@ export function ListRemotes(repoPath: string): $CancellablePromise<gitcli$0.Remo
  */
 export function ListRepos(): $CancellablePromise<$models.RepoSummary[]> {
     return $Call.ByID(4066331339).then(($result: any) => {
-        return $$createType41($result);
+        return $$createType43($result);
     });
 }
 
@@ -639,7 +652,7 @@ export function ListRepos(): $CancellablePromise<$models.RepoSummary[]> {
  */
 export function ListSSHKeys(): $CancellablePromise<$models.SSHKeyInfo[]> {
     return $Call.ByID(3678400704).then(($result: any) => {
-        return $$createType43($result);
+        return $$createType45($result);
     });
 }
 
@@ -648,7 +661,7 @@ export function ListSSHKeys(): $CancellablePromise<$models.SSHKeyInfo[]> {
  */
 export function ListStash(repoPath: string): $CancellablePromise<gitcli$0.StashEntry[]> {
     return $Call.ByID(4130273427, repoPath).then(($result: any) => {
-        return $$createType45($result);
+        return $$createType47($result);
     });
 }
 
@@ -668,7 +681,7 @@ export function ListTags(repoPath: string): $CancellablePromise<$models.TagInfo[
  */
 export function ListTreeEntries(repoPath: string, relPath: string): $CancellablePromise<gitcli$0.TreeEntry[]> {
     return $Call.ByID(2216462418, repoPath, relPath).then(($result: any) => {
-        return $$createType47($result);
+        return $$createType49($result);
     });
 }
 
@@ -677,7 +690,7 @@ export function ListTreeEntries(repoPath: string, relPath: string): $Cancellable
  */
 export function ListWorktrees(repoPath: string): $CancellablePromise<gitcli$0.Worktree[]> {
     return $Call.ByID(3430814620, repoPath).then(($result: any) => {
-        return $$createType49($result);
+        return $$createType51($result);
     });
 }
 
@@ -695,7 +708,7 @@ export function ListWorktrees(repoPath: string): $CancellablePromise<gitcli$0.Wo
  */
 export function LogTopology(repoPath: string, maxCount: number): $CancellablePromise<graph$0.Row[]> {
     return $Call.ByID(2732898885, repoPath, maxCount).then(($result: any) => {
-        return $$createType51($result);
+        return $$createType53($result);
     });
 }
 
@@ -757,7 +770,7 @@ export function OpenMergeTool(repoPath: string): $CancellablePromise<string> {
  */
 export function OpenRepository(path: string): $CancellablePromise<$models.RepoInfo | null> {
     return $Call.ByID(506836914, path).then(($result: any) => {
-        return $$createType53($result);
+        return $$createType55($result);
     });
 }
 
@@ -944,6 +957,18 @@ export function ResolveConflictTheirs(repoPath: string, path: string): $Cancella
 }
 
 /**
+ * RevealPathInExplorer opens the system file manager for entryPath
+ * (repo-relative, forward slashes) inside repoPath — the "变更"/"文件"
+ * panels' "在资源管理器中打开" context menu item, which unlike
+ * OpenInExplorer targets a single file, not a directory. A directory is
+ * opened directly; a file is opened with its parent folder shown and the
+ * file itself selected/highlighted (`explorer.exe /select,<path>`).
+ */
+export function RevealPathInExplorer(repoPath: string, entryPath: string): $CancellablePromise<void> {
+    return $Call.ByID(3006314888, repoPath, entryPath);
+}
+
+/**
  * RevertCommit creates a new commit undoing the changes sha introduced
  * (`git revert --no-edit`). The frontend should confirm with the user
  * first and refresh on success.
@@ -970,7 +995,7 @@ export function SaveCredential(protocol: string, host: string, username: string,
  */
 export function SendHeartbeat(payload: $models.Heartbeat): $CancellablePromise<$models.HeartbeatResult> {
     return $Call.ByID(3445947032, payload).then(($result: any) => {
-        return $$createType54($result);
+        return $$createType56($result);
     });
 }
 
@@ -1086,7 +1111,7 @@ export function StashPush(repoPath: string, message: string): $CancellablePromis
  */
 export function Status(repoPath: string): $CancellablePromise<gitmodel$0.StatusResult | null> {
     return $Call.ByID(2299862388, repoPath).then(($result: any) => {
-        return $$createType56($result);
+        return $$createType58($result);
     });
 }
 
@@ -1107,7 +1132,7 @@ export function SubmitAuthCredential(protocol: string, host: string, username: s
  */
 export function UndoLastOperation(repoPath: string): $CancellablePromise<gitcli$0.ReflogEntry> {
     return $Call.ByID(3675487489, repoPath).then(($result: any) => {
-        return $$createType38($result);
+        return $$createType40($result);
     });
 }
 
@@ -1217,25 +1242,27 @@ const $$createType31 = $models.CompareEntry.createFrom;
 const $$createType32 = $Create.Array($$createType31);
 const $$createType33 = gitcli$0.CredentialInfo.createFrom;
 const $$createType34 = $Create.Array($$createType33);
-const $$createType35 = $Create.Array($$createType3);
-const $$createType36 = gitcli$0.Decoration.createFrom;
-const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = gitcli$0.ReflogEntry.createFrom;
+const $$createType35 = gitcli$0.DirFileEntry.createFrom;
+const $$createType36 = $Create.Array($$createType35);
+const $$createType37 = $Create.Array($$createType3);
+const $$createType38 = gitcli$0.Decoration.createFrom;
 const $$createType39 = $Create.Array($$createType38);
-const $$createType40 = $Create.Array($Create.Any);
-const $$createType41 = $Create.Array($$createType0);
-const $$createType42 = $models.SSHKeyInfo.createFrom;
-const $$createType43 = $Create.Array($$createType42);
-const $$createType44 = gitcli$0.StashEntry.createFrom;
+const $$createType40 = gitcli$0.ReflogEntry.createFrom;
+const $$createType41 = $Create.Array($$createType40);
+const $$createType42 = $Create.Array($Create.Any);
+const $$createType43 = $Create.Array($$createType0);
+const $$createType44 = $models.SSHKeyInfo.createFrom;
 const $$createType45 = $Create.Array($$createType44);
-const $$createType46 = gitcli$0.TreeEntry.createFrom;
+const $$createType46 = gitcli$0.StashEntry.createFrom;
 const $$createType47 = $Create.Array($$createType46);
-const $$createType48 = gitcli$0.Worktree.createFrom;
+const $$createType48 = gitcli$0.TreeEntry.createFrom;
 const $$createType49 = $Create.Array($$createType48);
-const $$createType50 = graph$0.Row.createFrom;
+const $$createType50 = gitcli$0.Worktree.createFrom;
 const $$createType51 = $Create.Array($$createType50);
-const $$createType52 = $models.RepoInfo.createFrom;
-const $$createType53 = $Create.Nullable($$createType52);
-const $$createType54 = $models.HeartbeatResult.createFrom;
-const $$createType55 = gitmodel$0.StatusResult.createFrom;
-const $$createType56 = $Create.Nullable($$createType55);
+const $$createType52 = graph$0.Row.createFrom;
+const $$createType53 = $Create.Array($$createType52);
+const $$createType54 = $models.RepoInfo.createFrom;
+const $$createType55 = $Create.Nullable($$createType54);
+const $$createType56 = $models.HeartbeatResult.createFrom;
+const $$createType57 = gitmodel$0.StatusResult.createFrom;
+const $$createType58 = $Create.Nullable($$createType57);

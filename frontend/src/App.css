@@ -1030,9 +1030,54 @@ input {
     cursor: default;
 }
 
-/* 文件历史 / Blame 弹窗 */
-.file-history-modal {
-    width: min(720px, 90vw);
+/* 文件历史 / Blame 弹窗。默认尺寸就足够放下"提交列表 + 差异"分栏；
+   全屏再铺满整个窗口。
+   选择器必须是 .modal.file-history-modal（两个类），不能只写
+   .file-history-modal：基类 .modal 自己也定义了 max-width/max-height
+   （480px / 70vh），两条规则选择器特异度一样时谁生效看源码顺序——
+   .modal 的定义在文件里排在后面，会原样赢回 480px，之前只加宽度
+   覆盖但没提高特异度，实际渲染一直被钳制在 480px 附近（正方形即
+   由此而来）。两个类的选择器特异度更高，不管源码顺序都能稳定胜出。
+   box-sizing:border-box 同样必须显式加：.modal 的 padding 默认会加在
+   content-box 外侧，maximized 模式下 height:100vh + padding 会超出
+   视口，被 .modal-overlay 的居中布局顶得上下各溢出一截——底部按钮因此
+   贴着视口边缘，看起来像是"高度算错了"，其实是盒模型没设对。
+   高度不再单独用 vh 算：应用窗口偏方/偏窄时两个独立上限谁先顶到取决于
+   窗口比例，窄高窗口下会算出"比宽还高"的弹框。改用 aspect-ratio 从
+   宽度推导高度，宽 > 高是结构性保证，与窗口形状无关；max-height 只在
+   窗口本身很矮时兜底收缩。
+   宽度定死 860px、vw 只是小窗口时的兜底收缩：窗口一旦比 860/0.74≈1160px
+   更宽，尺寸就不再继续变大，观感稳定，不会随窗口变宽越长越夸张。 */
+.modal.file-history-modal {
+    width: min(860px, 74vw);
+    max-width: min(860px, 74vw);
+    aspect-ratio: 3 / 2;
+    max-height: 78vh;
+    min-height: 340px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+}
+
+.file-history-modal.maximized {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+    aspect-ratio: auto;
+    border-radius: 0;
+}
+
+/* 全屏/还原图标：同一个字形，还原状态旋转 180° 做视觉区分，不必
+   依赖两个字体覆盖率不确定的对称符号。 */
+.fh-expand-icon {
+    display: inline-block;
+    line-height: 1;
+    transition: transform 0.15s ease;
+}
+
+.fh-expand-icon.is-maximized {
+    transform: rotate(180deg);
 }
 
 .modal-tabs {
@@ -1051,13 +1096,63 @@ input {
     color: var(--brand);
 }
 
-.file-history-list,
-.blame-view {
-    max-height: 50vh;
+/* 提交历史标签页：左侧提交列表 + 右侧该提交对此文件的差异，各自
+   独立滚动，中间一条可拖拽的分割线（FileHistoryDialog 用内联样式设
+   两侧宽度，这里不再写死比例）。modal 本身已有固定高度（见上），
+   flex:1 才能真正撑开。 */
+.file-history-split {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+.file-history-split .file-history-list {
+    flex: 0 0 auto;
+    min-width: 160px;
+}
+
+.file-history-resizer {
+    flex: 0 0 9px;
+    position: relative;
+    cursor: col-resize;
+    z-index: 1;
+}
+
+.file-history-resizer::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 4px;
+    width: 1px;
+    background: var(--border);
+}
+
+.file-history-resizer:hover::after,
+.file-history-resizer.dragging::after {
+    left: 3px;
+    width: 3px;
+    background: var(--brand);
+}
+
+.file-history-diff {
+    flex: 1;
+    min-width: 0;
     overflow-y: auto;
-    min-height: 120px;
     border: 1px solid var(--border);
     border-radius: 4px;
+}
+
+.file-history-list,
+.blame-view {
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.blame-view {
+    flex: 1;
+    min-height: 0;
 }
 
 .file-history-list {
@@ -1073,6 +1168,17 @@ input {
     padding: 0.3rem 0.6rem;
     border-bottom: 1px solid var(--border);
     font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.file-history-row:hover {
+    background: var(--surface-muted);
+}
+
+.file-history-row.selected {
+    background: var(--surface-muted);
+    border-left: 2px solid var(--brand);
+    padding-left: calc(0.6rem - 2px);
 }
 
 .fh-meta {
@@ -1339,6 +1445,29 @@ input {
 
 .stage-filter-clear:hover {
     color: var(--danger, #c33);
+}
+
+/* 文件面板：仓库树里选中目录的全部文件（含未改动的），与"变更"
+   面板的过滤条同款视觉语言，但常驻显示（没有"清除"——根目录本身
+   就是一个合法的浏览位置）。 */
+.file-browser-path {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.25rem 0.6rem;
+    margin: 0.3rem 0.4rem;
+    background: var(--brand-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 0.78rem;
+}
+
+.file-browser-path-text {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--brand-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .tree-children-nested {

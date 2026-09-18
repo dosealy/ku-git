@@ -5,6 +5,7 @@ export {
     BlameLine,
     CredentialInfo,
     Decoration,
+    DirFileEntry,
     FileHistoryEntry,
     MergeToolInfo,
     MergeToolOption,

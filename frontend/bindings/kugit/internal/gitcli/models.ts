@@ -115,6 +115,40 @@ export class Decoration {
 }
 
 /**
+ * DirFileEntry is one regular file directly inside a browsed directory,
+ * for the file-browser panel. Sibling of TreeEntry, which is folders and
+ * submodules only (the repo-tree navigator deliberately excludes files).
+ */
+export class DirFileEntry {
+    "name": string;
+
+    /**
+     * repo-relative, forward slashes
+     */
+    "path": string;
+
+    /** Creates a new DirFileEntry instance. */
+    constructor($$source: Partial<DirFileEntry> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DirFileEntry instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DirFileEntry {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DirFileEntry($$parsedSource as Partial<DirFileEntry>);
+    }
+}
+
+/**
  * FileHistory 是"文件历史"面板的一行：提交元数据 + 该提交对此文件
  * 的增删行数，来自 `git log --follow --numstat -- <path>`。
  */
