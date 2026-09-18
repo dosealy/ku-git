@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.2.0",
+        "releasedAt": "2026-09-18T03:18:01Z",
+        "mandatory": false,
+        "releaseNotes": "文件历史弹框改左右分栏可拖动、新增文件面板浏览目录、变更/文件面板右键可在资源管理器中打开",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "d653f59defe2fc9f0840b421674943a74c83b05ce9f39b84df7a8909e8f83005",
+            "sig": "epmurPMTVYZKHSGO3gttF5wPgPTuz3F693srNKbNoYWwHmX1Q4049vButs5IpJKSJZyJhoWMN6NEVXNj/3hrAQ==",
+            "size": 6713079
+          }
+        ]
+      },
+      {
         "version": "1.1.7",
         "releasedAt": "2026-09-14T06:07:17Z",
         "mandatory": false,
