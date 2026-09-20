@@ -264,7 +264,9 @@
     "stashFormTitle": "Stash current changes",
     "stashNameLabel": "Stash name",
     "stashNamePlaceholder": "e.g. WIP on the login page",
-    "stashFormHint": "Saves all staged and unstaged changes (untracked files are not included); entries appear under the \"Stash\" group in the branch tree on the left.",
+    "stashIncludeUntracked": "Include untracked files",
+    "stashNothingToSave": "No changes to stash",
+    "stashFormHint": "Saves all staged and unstaged changes (untracked files need the checkbox above); entries appear under the \"Stash\" group in the branch tree on the left.",
     "stashAction": "Stash"
   },
   "commit": {

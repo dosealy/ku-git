@@ -1101,13 +1101,22 @@ export function StashPop(repoPath: string, index: number): $CancellablePromise<v
 /**
  * StashPush saves the working tree + index into a new stash entry. An empty
  * message lets git generate its default "WIP on <branch>" subject.
+ * includeUntracked also stashes untracked files (git's own default leaves
+ * them out).
  */
-export function StashPush(repoPath: string, message: string): $CancellablePromise<void> {
-    return $Call.ByID(1075938819, repoPath, message);
+export function StashPush(repoPath: string, message: string, includeUntracked: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1075938819, repoPath, message, includeUntracked);
 }
 
 /**
  * Status returns the working tree/index status for repoPath.
+ * 
+ * --untracked-files=all: git's default ("normal") collapses an entirely
+ * untracked directory into a single "?? dir/" line instead of listing the
+ * files inside it, so a newly-added folder would otherwise show as one
+ * row in the 变更 panel with its contents invisible (and un-stageable
+ * one-by-one). "all" makes git recurse and report every untracked file
+ * individually, matching what other git GUIs show by default.
  */
 export function Status(repoPath: string): $CancellablePromise<gitmodel$0.StatusResult | null> {
     return $Call.ByID(2299862388, repoPath).then(($result: any) => {

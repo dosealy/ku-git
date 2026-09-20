@@ -264,7 +264,9 @@
     "stashFormTitle": "贮藏当前更改",
     "stashNameLabel": "贮藏名称",
     "stashNamePlaceholder": "例如：登录页改到一半",
-    "stashFormHint": "将保存全部已暂存与未暂存的更改（未跟踪文件除外）；条目会出现在左侧分支树的“贮藏”分组中。",
+    "stashIncludeUntracked": "包含未跟踪文件",
+    "stashNothingToSave": "没有可贮藏的更改",
+    "stashFormHint": "将保存全部已暂存与未暂存的更改（未跟踪文件需勾选上方选项）；条目会出现在左侧分支树的“贮藏”分组中。",
     "stashAction": "贮藏"
   },
   "commit": {

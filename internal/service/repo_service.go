@@ -548,8 +548,15 @@ func (s *RepoService) OpenRepository(path string) (*RepoInfo, error) {
 }
 
 // Status returns the working tree/index status for repoPath.
+//
+// --untracked-files=all: git's default ("normal") collapses an entirely
+// untracked directory into a single "?? dir/" line instead of listing the
+// files inside it, so a newly-added folder would otherwise show as one
+// row in the 变更 panel with its contents invisible (and un-stageable
+// one-by-one). "all" makes git recurse and report every untracked file
+// individually, matching what other git GUIs show by default.
 func (s *RepoService) Status(repoPath string) (*gitmodel.StatusResult, error) {
-	res, err := s.runner.Run(context.Background(), repoPath, "status", "--porcelain=v2", "--branch", "--ahead-behind", "-z")
+	res, err := s.runner.Run(context.Background(), repoPath, "status", "--porcelain=v2", "--branch", "--ahead-behind", "--untracked-files=all", "-z")
 	if err != nil {
 		return nil, err
 	}
@@ -1458,8 +1465,10 @@ func (s *RepoService) ListStash(repoPath string) ([]gitcli.StashEntry, error) {
 
 // StashPush saves the working tree + index into a new stash entry. An empty
 // message lets git generate its default "WIP on <branch>" subject.
-func (s *RepoService) StashPush(repoPath, message string) error {
-	return s.runner.StashPush(context.Background(), repoPath, message)
+// includeUntracked also stashes untracked files (git's own default leaves
+// them out).
+func (s *RepoService) StashPush(repoPath, message string, includeUntracked bool) error {
+	return s.runner.StashPush(context.Background(), repoPath, message, includeUntracked)
 }
 
 // StashApply restores stash entry `index` but keeps it in the list.
@@ -1580,8 +1589,8 @@ func (s *RepoService) WatchRepo(repoPath string) error {
 // startStatusPoll periodically fingerprints the repo and emits
 // "repo:changed" when it changes. The fingerprint hashes two probes:
 //
-//   - `git status --porcelain=v2 --branch --ahead-behind -z` — the exact
-//     command Status() runs (keep the args in sync), so any change in the
+//   - `git status --porcelain=v2 --branch --ahead-behind --untracked-files=all -z`
+//     — the exact command Status() runs (keep the args in sync), so any change in the
 //     panel's *file list* (staged/unstaged/untracked states, branch,
 //     ahead/behind) flips it;
 //   - `git diff -U0 HEAD` — the working-tree-plus-index content versus
@@ -1617,7 +1626,7 @@ func (s *RepoService) startStatusPoll(repoPath string) (stop func()) {
 				continue
 			}
 			res, err := s.runner.Run(ctx, repoPath,
-				"status", "--porcelain=v2", "--branch", "--ahead-behind", "-z")
+				"status", "--porcelain=v2", "--branch", "--ahead-behind", "--untracked-files=all", "-z")
 			if err != nil {
 				// Repo busy (index.lock), path gone, or git hiccuped:
 				// retry on the next tick instead of guessing.

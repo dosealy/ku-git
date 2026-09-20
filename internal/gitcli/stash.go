@@ -68,10 +68,13 @@ func parseStashSubject(subject string) (branch, desc string) {
 
 // StashPush saves the working tree + index into a new stash entry
 // (`git stash push`). An empty message lets git generate its default
-// "WIP on <branch>" subject. Note: like git itself, untracked files are
-// NOT included by default.
-func (r *Runner) StashPush(ctx context.Context, dir, message string) error {
+// "WIP on <branch>" subject. includeUntracked adds --include-untracked,
+// since like git itself, untracked files are NOT stashed by default.
+func (r *Runner) StashPush(ctx context.Context, dir, message string, includeUntracked bool) error {
 	args := []string{"stash", "push"}
+	if includeUntracked {
+		args = append(args, "--include-untracked")
+	}
 	if message != "" {
 		args = append(args, "-m", message)
 	}

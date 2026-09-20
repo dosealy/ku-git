@@ -74,9 +74,11 @@ export function StagePanel() {
     const [commitOpen, setCommitOpen] = useState(false);
     // 提交对话框的预填内容（结束合并/cherry-pick 时用 git 预备的默认消息）。
     const [commitInitial, setCommitInitial] = useState({subject: '', body: ''});
-    // Stash（贮藏）：名称输入弹窗（true = 打开）+ 输入中的名称。
+    // Stash（贮藏）：名称输入弹窗（true = 打开）+ 输入中的名称 + 是否连同
+    // 未跟踪文件一起贮藏（git 默认不带，需要 --include-untracked）。
     const [stashForm, setStashForm] = useState(false);
     const [stashMessage, setStashMessage] = useState('');
+    const [stashIncludeUntracked, setStashIncludeUntracked] = useState(false);
     // 文件历史弹窗：显示指定路径的历史/Blame。
     const [historyPath, setHistoryPath] = useState<string | null>(null);
     // 撤销上次操作（reset --hard HEAD@{1}）的确认弹窗。
@@ -336,9 +338,10 @@ export function StagePanel() {
     const doStashPush = async () => {
         if (!repoPath) return;
         try {
-            await StashPush(repoPath, stashMessage.trim());
+            await StashPush(repoPath, stashMessage.trim(), stashIncludeUntracked);
             log(stashMessage.trim() ? t('stage.stashedNamed', {message: stashMessage.trim()}) : t('stage.stashedDefault'));
             setStashMessage('');
+            setStashIncludeUntracked(false);
             setStashForm(false);
             bumpRefresh();
         } catch (err) {
@@ -529,6 +532,7 @@ export function StagePanel() {
         if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
             e.preventDefault();
             setStashMessage('');
+            setStashIncludeUntracked(false);
             setStashForm(true);
             return;
         }
@@ -591,7 +595,7 @@ export function StagePanel() {
         }
         // 贮藏（单文件入口，因为贮藏是整体操作）
         if (single && !single.conflicted) {
-            items.push({label: t('stage.menuStash'), title: t('stage.menuStashTitle'), onClick: () => {setStashMessage(''); setStashForm(true);}});
+            items.push({label: t('stage.menuStash'), title: t('stage.menuStashTitle'), onClick: () => {setStashMessage(''); setStashIncludeUntracked(false); setStashForm(true);}});
         }
         // 文件历史（仅单文件）
         if (single) {
@@ -641,6 +645,12 @@ export function StagePanel() {
     }
 
     const totalHasStaged = (status.entries ?? []).some((e) => e.staged);
+    // git stash 在"没有可贮藏的更改"时是静默成功（退出码 0，什么也不存），
+    // 所以只能提前算好有没有东西可存，而不是靠调用后的报错来判断。
+    // 未勾选"包含未跟踪文件"时，未跟踪条目不算数。
+    const hasStashableChanges = (status.entries ?? []).some(
+        (e) => !e.ignored && (!e.untracked || stashIncludeUntracked),
+    );
 
     return (
         <div className="stage-panel">
@@ -784,19 +794,32 @@ export function StagePanel() {
                                 autoFocus
                                 onChange={(e) => setStashMessage(e.target.value)}
                                 onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
+                                    if (e.key === 'Enter' && hasStashableChanges) {
                                         e.preventDefault();
                                         void doStashPush();
                                     }
                                 }}
                             />
+                            <label className="form-check">
+                                <input
+                                    type="checkbox"
+                                    checked={stashIncludeUntracked}
+                                    onChange={(e) => setStashIncludeUntracked(e.target.checked)}
+                                />
+                                {t('stage.stashIncludeUntracked')}
+                            </label>
                             <p className="modal-hint">
                                 {t('stage.stashFormHint')}
                             </p>
                         </div>
                         <div className="modal-actions">
                             <button onClick={() => setStashForm(false)}>{t('common.cancel')}</button>
-                            <button className="primary-btn" onClick={() => void doStashPush()}>
+                            <button
+                                className="primary-btn"
+                                disabled={!hasStashableChanges}
+                                title={hasStashableChanges ? undefined : t('stage.stashNothingToSave')}
+                                onClick={() => void doStashPush()}
+                            >
                                 {t('stage.stashAction')}
                             </button>
                         </div>
