@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.2.1",
+        "releasedAt": "2026-09-20T08:34:37Z",
+        "mandatory": false,
+        "releaseNotes": "修复切仓库后提交详情偶发 bad object 报错；贮藏支持包含未跟踪文件，没有可贮藏内容时按钮自动禁用",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "146d7c3f33b9eed50c4f2a1665fe0c755e1061bfd54e387ad233fe13e1d10984",
+            "sig": "hpxWlcaZfzxkK4fpuY5gxrFV0Uqnn3O5EzSKUQvqnrpL571xw1PqJVU2XKDWYujhcCs4uKDKdBBK5r7EZjosBA==",
+            "size": 6713481
+          }
+        ]
+      },
+      {
         "version": "1.2.0",
         "releasedAt": "2026-09-18T03:18:01Z",
         "mandatory": false,
