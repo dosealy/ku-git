@@ -1372,6 +1372,13 @@ func (s *RepoService) ReadConflictFile(repoPath, path string) (string, error) {
 	return s.runner.ReadConflictFile(context.Background(), repoPath, path)
 }
 
+// ReadWorkingFile returns path's current working-tree content, for the
+// file history dialog's "内容" tab — the fallback for files git
+// blame/log can't describe yet (e.g. a brand-new file with zero commits).
+func (s *RepoService) ReadWorkingFile(repoPath, path string) (string, error) {
+	return s.runner.ReadWorkingFile(context.Background(), repoPath, path)
+}
+
 // ResolveConflictContent writes the resolved content back to the working
 // tree file and stages it, marking the conflict resolved.
 func (s *RepoService) ResolveConflictContent(repoPath, path, content string) error {
@@ -1883,6 +1890,26 @@ func (s *RepoService) PushTag(repoPath, remote, name string) error {
 	return s.withAuthRetry(func() error {
 		return s.runner.PushTag(context.Background(), repoPath, remote, name, func(line string) { s.emitProgress("push", line) })
 	})
+}
+
+// DeleteRemoteTag deletes one tag on the named remote server. The local tag is
+// kept.
+func (s *RepoService) DeleteRemoteTag(repoPath, remote, name string) error {
+	return s.withAuthRetry(func() error {
+		return s.runner.DeleteRemoteTag(context.Background(), repoPath, remote, name, func(line string) { s.emitProgress("push", line) })
+	})
+}
+
+// FetchTags downloads all tags from every remote and returns the refreshed
+// tag list.
+func (s *RepoService) FetchTags(repoPath string) ([]TagInfo, error) {
+	err := s.withAuthRetry(func() error {
+		return s.runner.FetchTags(context.Background(), repoPath, func(line string) { s.emitProgress("fetch", line) })
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.ListTags(repoPath)
 }
 
 // PushAllTags pushes every local tag to the named remote.

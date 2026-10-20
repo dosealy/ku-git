@@ -500,6 +500,13 @@
     "branchNameLabel": "Branch name",
     "branchNamePlaceholder": "e.g. feature/login",
     "createBranchHint": "The new branch will be created from the current HEAD",
+    "fetchTags": "Fetch remote tags",
+    "fetchedTags": "Fetched tags from remotes",
+    "deleteRemoteTagMenu": "Delete remote tag…",
+    "deleteRemoteTagPickTitle": "Delete tag {{tag}} from which remote?",
+    "deleteRemoteTagConfirmTitle": "Delete Remote Tag",
+    "deleteRemoteTagConfirmMessage": "Delete tag {{tag}} from remote {{remote}}? This modifies the remote repository; the local tag with the same name is not affected.",
+    "deletedRemoteTag": "Deleted remote tag {{tag}} from {{remote}}",
     "deleteTagConfirmTitle": "Delete Tag",
     "deleteTagConfirmMessage": "Delete the local tag {{tag}}? The tag with the same name on remotes will not be deleted.",
     "pushTagTitle": "Push tag {{tag}} to…",
@@ -925,12 +932,22 @@
     "maximize": "Maximize",
     "maximizeTitle": "Maximize (Esc to restore)",
     "restore": "Restore",
-    "restoreTitle": "Restore window (Esc)"
+    "restoreTitle": "Restore window (Esc)",
+    "blameSearchPlaceholder": "Search code content…",
+    "blameSearchCount": "{{current}}/{{total}}",
+    "blameSearchNoMatch": "No matches",
+    "blameSearchPrev": "Previous match (Shift+Enter)",
+    "blameSearchNext": "Next match (Enter)"
   },
   "filebrowser": {
     "noRepo": "Select a repository in the Repos panel on the left first",
     "root": "Repository root",
     "empty": "No files in this directory",
-    "menuBlame": "View blame"
+    "menuBlame": "View blame",
+    "menuContent": "View file content",
+    "menuContentTitle": "View the working-tree content directly (a new file has no commit history, so Blame errors out)"
+  },
+  "filecontent": {
+    "title": "File content: {{path}}"
   }
 }

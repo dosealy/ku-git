@@ -643,6 +643,94 @@ func TestRepoServiceDeleteRemoteBranch(t *testing.T) {
 	}
 }
 
+func TestRepoServiceRemoteTags(t *testing.T) {
+	t.Setenv("KUGIT_CONFIG_DIR", t.TempDir())
+
+	bareDir := t.TempDir()
+	bareCmd := exec.Command("git", "init", "--bare", "-b", "main")
+	bareCmd.Dir = bareDir
+	if out, err := bareCmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init --bare failed: %v\n%s", err, out)
+	}
+
+	dir := initTestRepo(t)
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, out)
+		}
+	}
+	run("checkout", "--", ".")
+	run("clean", "-fd")
+	run("remote", "add", "origin", bareDir)
+	run("push", "origin", "HEAD:main")
+	run("tag", "v1")
+	run("push", "origin", "refs/tags/v1")
+	run("tag", "local-only")
+
+	serverHasTag := func(name string) bool {
+		cmd := exec.Command("git", "rev-parse", "--verify", "--quiet", "refs/tags/"+name)
+		cmd.Dir = bareDir
+		return cmd.Run() == nil
+	}
+	hasTag := func(tags []TagInfo, name string) bool {
+		for _, tg := range tags {
+			if tg.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+
+	svc := NewRepoService(gitcli.NewRunner(""))
+
+	// Server delete: gone on the server, local copy untouched.
+	if err := svc.DeleteRemoteTag(dir, "origin", "v1"); err != nil {
+		t.Fatalf("DeleteRemoteTag() error = %v", err)
+	}
+	if serverHasTag("v1") {
+		t.Error("tag 'v1' still on server after DeleteRemoteTag")
+	}
+	tags, err := svc.ListTags(dir)
+	if err != nil {
+		t.Fatalf("ListTags() error = %v", err)
+	}
+	if !hasTag(tags, "v1") {
+		t.Error("DeleteRemoteTag removed the local tag 'v1'")
+	}
+
+	// A tag created on the server by someone else (on a commit the plain fetch
+	// would not pull in) arrives through FetchTags; local-only tags survive.
+	other := t.TempDir()
+	clone := exec.Command("git", "clone", bareDir, other)
+	if out, err := clone.CombinedOutput(); err != nil {
+		t.Fatalf("git clone failed: %v\n%s", err, out)
+	}
+	for _, args := range [][]string{
+		{"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--allow-empty", "-m", "side"},
+		{"tag", "from-server"},
+		{"push", "origin", "refs/tags/from-server"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = other
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, out)
+		}
+	}
+	tags, err = svc.FetchTags(dir)
+	if err != nil {
+		t.Fatalf("FetchTags() error = %v", err)
+	}
+	if !hasTag(tags, "from-server") {
+		t.Errorf("FetchTags() did not bring 'from-server': %+v", tags)
+	}
+	if !hasTag(tags, "local-only") {
+		t.Errorf("FetchTags() dropped the local-only tag: %+v", tags)
+	}
+}
+
 func TestDetectRepoStateMerging(t *testing.T) {
 	dir := initTestRepo(t)
 	run := func(args ...string) {

@@ -6,6 +6,7 @@ import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {toast} from '../../state/toastStore';
 import {ContextMenu, type ContextMenuItem} from '../Shell/ContextMenu';
 import {FileHistoryDialog} from '../StagePanel/FileHistoryDialog';
+import {FileContentDialog} from './FileContentDialog';
 
 // 文件面板：浏览"仓库"面板里当前选中目录下的全部文件（不只是有改动
 // 的文件——那是"变更"面板的职责）。folderFilter 是仓库树点击目录时
@@ -20,6 +21,7 @@ export function FileBrowserPanel() {
     const [menu, setMenu] = useState<{x: number; y: number; path: string} | null>(null);
     const [historyPath, setHistoryPath] = useState<string | null>(null);
     const [blamePath, setBlamePath] = useState<string | null>(null);
+    const [contentPath, setContentPath] = useState<string | null>(null);
 
     useEffect(() => {
         if (!repoPath) {
@@ -84,6 +86,11 @@ export function FileBrowserPanel() {
                                 title: t('stage.menuFileHistoryTitle'),
                                 onClick: () => setHistoryPath(menu.path),
                             },
+                            {
+                                label: t('filebrowser.menuContent'),
+                                title: t('filebrowser.menuContentTitle'),
+                                onClick: () => setContentPath(menu.path),
+                            },
                             {label: t('repotree.openInExplorer'), onClick: () => revealInExplorer(menu.path)},
                         ] satisfies ContextMenuItem[]
                     }
@@ -100,6 +107,9 @@ export function FileBrowserPanel() {
                     initialTab="blame"
                     onClose={() => setBlamePath(null)}
                 />
+            )}
+            {contentPath && (
+                <FileContentDialog repoPath={repoPath} path={contentPath} onClose={() => setContentPath(null)} />
             )}
         </div>
     );

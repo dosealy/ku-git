@@ -375,6 +375,14 @@ export function DeleteRemoteBranch(repoPath: string, remote: string, branch: str
 }
 
 /**
+ * DeleteRemoteTag deletes one tag on the named remote server. The local tag is
+ * kept.
+ */
+export function DeleteRemoteTag(repoPath: string, remote: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(3951830273, repoPath, remote, name);
+}
+
+/**
  * DeleteTag removes a local tag and returns the refreshed tag list.
  */
 export function DeleteTag(repoPath: string, name: string): $CancellablePromise<$models.TagInfo[]> {
@@ -450,6 +458,16 @@ export function Fetch(repoPath: string): $CancellablePromise<void> {
  */
 export function FetchRemote(repoPath: string, remote: string): $CancellablePromise<void> {
     return $Call.ByID(1469791996, repoPath, remote);
+}
+
+/**
+ * FetchTags downloads all tags from every remote and returns the refreshed
+ * tag list.
+ */
+export function FetchTags(repoPath: string): $CancellablePromise<$models.TagInfo[]> {
+    return $Call.ByID(3572199655, repoPath).then(($result: any) => {
+        return $$createType22($result);
+    });
 }
 
 /**
@@ -870,6 +888,15 @@ export function ReadGitignore(repoPath: string): $CancellablePromise<string> {
  */
 export function ReadSSHPublicKey(name: string): $CancellablePromise<string> {
     return $Call.ByID(2717186336, name);
+}
+
+/**
+ * ReadWorkingFile returns path's current working-tree content, for the
+ * file history dialog's "内容" tab — the fallback for files git
+ * blame/log can't describe yet (e.g. a brand-new file with zero commits).
+ */
+export function ReadWorkingFile(repoPath: string, path: string): $CancellablePromise<string> {
+    return $Call.ByID(3854983623, repoPath, path);
 }
 
 /**

@@ -9,8 +9,10 @@ import {
     CreateTag,
     DeleteBranch,
     DeleteRemoteBranch,
+    DeleteRemoteTag,
     DeleteTag,
     FetchRemote,
+    FetchTags,
     ListBranches,
     ListRemotes,
     ListStash,
@@ -148,6 +150,10 @@ export function BranchTreePanel() {
     const [newTagMessage, setNewTagMessage] = useState('');
     const [deleteTagConfirm, setDeleteTagConfirm] = useState<string | null>(null);
     const [pushTagRemote, setPushTagRemote] = useState<string | null>(null);
+    // 删除远程标签分两步：先选 remote（待选的标签名），再二次确认。
+    const [deleteRemoteTagPick, setDeleteRemoteTagPick] = useState<string | null>(null);
+    const [deleteRemoteTagConfirm, setDeleteRemoteTagConfirm] = useState<{remote: string; tag: string} | null>(null);
+    const [fetchingTags, setFetchingTags] = useState(false);
 
     const toggleCollapse = (key: string) => {
         setCollapsed((prev) => {
@@ -615,6 +621,34 @@ export function BranchTreePanel() {
         }
     };
 
+    // 从所有远程获取标签（git fetch --all --tags）：不删除本地标签，
+    // 与远程同名但指向不同的标签会被 git 拒绝并通过 toast 提示。
+    const fetchRemoteTags = async () => {
+        if (!repoPath || fetchingTags) return;
+        setFetchingTags(true);
+        try {
+            const updated = await FetchTags(repoPath);
+            if (updated) setTags(updated);
+            log(t('branchtree.fetchedTags'));
+        } catch (err) {
+            toast.error(String(err));
+        } finally {
+            setFetchingTags(false);
+        }
+    };
+
+    const confirmDeleteRemoteTag = async () => {
+        if (!repoPath || !deleteRemoteTagConfirm) return;
+        const {remote, tag} = deleteRemoteTagConfirm;
+        setDeleteRemoteTagConfirm(null);
+        try {
+            await DeleteRemoteTag(repoPath, remote, tag);
+            log(t('branchtree.deletedRemoteTag', {tag, remote}));
+        } catch (err) {
+            toast.error(String(err));
+        }
+    };
+
     // --- 贮藏（stash）操作：应用（保留）/ 弹出（移除）/ 丢弃 ---
 
     const applyStash = async (index: number, pop: boolean) => {
@@ -851,6 +885,16 @@ export function BranchTreePanel() {
                             {sortBy === 'name' ? 'A-Z' : t('branchtree.sortByDate')}
                         </button>
                         <button
+                            title={t('branchtree.fetchTags')}
+                            disabled={fetchingTags}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                void fetchRemoteTags();
+                            }}
+                        >
+                            ↓
+                        </button>
+                        <button
                             title={t('branchtree.newTag')}
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -1018,6 +1062,15 @@ export function BranchTreePanel() {
                             danger: true,
                             onClick: () => {
                                 setDeleteTagConfirm(tagMenu.tag);
+                                setTagMenu(null);
+                            },
+                        },
+                        {
+                            label: t('branchtree.deleteRemoteTagMenu'),
+                            danger: true,
+                            disabled: (remotes?.length ?? 0) === 0,
+                            onClick: () => {
+                                setDeleteRemoteTagPick(tagMenu.tag);
                                 setTagMenu(null);
                             },
                         },
@@ -1243,6 +1296,29 @@ export function BranchTreePanel() {
                         void pushTagTo(remote, name);
                     }}
                     onCancel={() => setPushTagRemote(null)}
+                />
+            )}
+
+            {deleteRemoteTagPick && (
+                <RemoteBranchPicker
+                    title={t('branchtree.deleteRemoteTagPickTitle', {tag: deleteRemoteTagPick})}
+                    options={remotes?.map((r) => r.name) ?? []}
+                    onPick={(remote) => {
+                        const tag = deleteRemoteTagPick;
+                        setDeleteRemoteTagPick(null);
+                        setDeleteRemoteTagConfirm({remote, tag});
+                    }}
+                    onCancel={() => setDeleteRemoteTagPick(null)}
+                />
+            )}
+
+            {deleteRemoteTagConfirm && (
+                <ConfirmDialog
+                    title={t('branchtree.deleteRemoteTagConfirmTitle')}
+                    message={t('branchtree.deleteRemoteTagConfirmMessage', deleteRemoteTagConfirm)}
+                    confirmLabel={t('common.delete')}
+                    onConfirm={confirmDeleteRemoteTag}
+                    onCancel={() => setDeleteRemoteTagConfirm(null)}
                 />
             )}
 

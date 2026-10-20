@@ -105,6 +105,19 @@ func (r *Runner) ReadConflictFile(ctx context.Context, dir, path string) (string
 	return string(data), nil
 }
 
+// ReadWorkingFile returns path's current working-tree content
+// (repo-relative, forward slashes) as UTF-8 text — backs the "内容"
+// (content) tab in the file history dialog, which exists specifically
+// for files git blame/log can't help with yet: a brand-new file with no
+// commits errors out of `git blame` entirely, but its content is still
+// just sitting on disk. Delegates to ReadConflictFile's exact safety
+// checks (path validation, symlink rejection, UTF-8-only) since reading
+// an arbitrary working-tree file safely is exactly what that already
+// does — nothing here is actually conflict-specific.
+func (r *Runner) ReadWorkingFile(ctx context.Context, dir, path string) (string, error) {
+	return r.ReadConflictFile(ctx, dir, path)
+}
+
 // ResolveConflictContent 把解决后的内容写回工作区文件并 `git add`，
 // 标记该文件冲突已解决——ResolveConflictOurs/Theirs 的通用版本，内容
 // 由用户在前端逐块选择或手工编辑而来。写回沿用文件现有权限位。

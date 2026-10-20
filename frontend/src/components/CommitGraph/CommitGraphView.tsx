@@ -23,6 +23,7 @@ import {useActiveRepoStore} from '../../state/activeRepoStore';
 import {useActivityLogStore} from '../../state/activityLogStore';
 import {useCommitGraphStore} from '../../state/commitGraphStore';
 import {useLayoutStore} from '../../state/layoutStore';
+import {toast} from '../../state/toastStore';
 import {ConfirmDialog} from '../Shell/ConfirmDialog';
 import {CheckoutConfirmDialog} from '../Shell/CheckoutConfirmDialog';
 import {ContextMenu, type ContextMenuItem} from '../Shell/ContextMenu';
@@ -194,7 +195,7 @@ export function CommitGraphView() {
             log(t('graph.log.checkedOut', {sha: sha.slice(0, 7)}));
             bumpRefresh();
         } catch (err) {
-            setError(String(err));
+            toast.error(String(err));
         }
     };
 
@@ -210,7 +211,7 @@ export function CommitGraphView() {
             setTagForm(null);
             bumpRefresh();
         } catch (err) {
-            setError(String(err));
+            toast.error(String(err));
         }
     };
 
@@ -221,7 +222,7 @@ export function CommitGraphView() {
             log(t('graph.log.tagPushed', {tag, remote}));
             setPushTagForm(null);
         } catch (err) {
-            setError(String(err));
+            toast.error(String(err));
         }
     };
 
@@ -233,7 +234,7 @@ export function CommitGraphView() {
             log(t('graph.log.reverted', {sha: sha.slice(0, 7)}));
             bumpRefresh();
         } catch (err) {
-            setError(String(err));
+            toast.error(String(err));
         }
     };
 
@@ -245,7 +246,7 @@ export function CommitGraphView() {
             log(t('graph.log.cherryPicked', {sha: sha.slice(0, 7)}));
             bumpRefresh();
         } catch (err) {
-            setError(String(err));
+            toast.error(String(err));
         }
     };
 
@@ -259,7 +260,7 @@ export function CommitGraphView() {
             setResetForm(null);
             bumpRefresh();
         } catch (err) {
-            setError(String(err));
+            toast.error(String(err));
         }
     };
 
@@ -268,7 +269,7 @@ export function CommitGraphView() {
             await navigator.clipboard.writeText(text);
             log(t('graph.log.copied', {what}));
         } catch (err) {
-            setError(t('graph.log.copyFailed', {error: String(err)}));
+            toast.error(t('graph.log.copyFailed', {error: String(err)}));
         }
     };
 
@@ -817,7 +818,7 @@ export function CommitGraphView() {
                             log(t('graph.log.branchCreatedAndCheckedOut', {name: branchName, sha: sha.slice(0, 7)}));
                             bumpRefresh();
                         } catch (err) {
-                            setError(String(err));
+                            toast.error(String(err));
                         }
                     }}
                 />

@@ -99,6 +99,32 @@ func (r *Runner) PushTag(ctx context.Context, dir, remote, name string, onLine f
 	return err
 }
 
+// DeleteRemoteTag deletes the tag on the remote server itself
+// (`git push <remote> --delete refs/tags/<name>`). The fully qualified ref
+// keeps the refspec inside the tags namespace even if a branch shares the name.
+// The local tag is left alone; callers delete it separately if wanted.
+func (r *Runner) DeleteRemoteTag(ctx context.Context, dir, remote, name string, onLine func(string)) error {
+	if err := validateRefArg("remote name", remote); err != nil {
+		return err
+	}
+	if err := validateRefArg("tag name", name); err != nil {
+		return err
+	}
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "push", "--progress", "--delete", "--", remote, "refs/tags/"+name)
+	return err
+}
+
+// FetchTags downloads every tag from all remotes (`git fetch --all --tags`).
+// A plain fetch only auto-follows tags that point into the history it brings
+// in, so tags on other commits (or created on the server afterwards) are
+// missed. No --prune-tags and no --force: local-only tags are never removed,
+// and a tag that moved on the remote is reported as rejected instead of being
+// silently overwritten.
+func (r *Runner) FetchTags(ctx context.Context, dir string, onLine func(string)) error {
+	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "fetch", "--all", "--tags", "--progress")
+	return err
+}
+
 // PushAllTags pushes every local tag to the given remote (`git push <remote> --tags`).
 func (r *Runner) PushAllTags(ctx context.Context, dir, remote string, onLine func(string)) error {
 	if err := validateRefArg("remote name", remote); err != nil {

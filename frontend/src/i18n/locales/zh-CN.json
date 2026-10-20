@@ -500,6 +500,13 @@
     "branchNameLabel": "分支名",
     "branchNamePlaceholder": "如 feature/login",
     "createBranchHint": "将从当前 HEAD 创建新分支",
+    "fetchTags": "获取远程标签",
+    "fetchedTags": "已从远程获取标签",
+    "deleteRemoteTagMenu": "删除远程标签…",
+    "deleteRemoteTagPickTitle": "从哪个远程删除标签 {{tag}}？",
+    "deleteRemoteTagConfirmTitle": "删除远程标签",
+    "deleteRemoteTagConfirmMessage": "确定要从远程 {{remote}} 上删除标签 {{tag}} 吗？此操作会修改远程仓库，本地同名标签不受影响。",
+    "deletedRemoteTag": "已从 {{remote}} 删除远程标签 {{tag}}",
     "deleteTagConfirmTitle": "删除标签",
     "deleteTagConfirmMessage": "确定要删除本地标签 {{tag}} 吗？远程上的同名标签不会被删除。",
     "pushTagTitle": "将标签 {{tag}} 推送到…",
@@ -925,12 +932,22 @@
     "maximize": "全屏",
     "maximizeTitle": "全屏显示（Esc 还原）",
     "restore": "还原",
-    "restoreTitle": "还原窗口（Esc）"
+    "restoreTitle": "还原窗口（Esc）",
+    "blameSearchPlaceholder": "搜索代码内容…",
+    "blameSearchCount": "{{current}}/{{total}}",
+    "blameSearchNoMatch": "无匹配",
+    "blameSearchPrev": "上一个匹配（Shift+Enter）",
+    "blameSearchNext": "下一个匹配（Enter）"
   },
   "filebrowser": {
     "noRepo": "请先在左侧“仓库”面板选择一个仓库",
     "root": "仓库根目录",
     "empty": "此目录下没有文件",
-    "menuBlame": "查看 Blame"
+    "menuBlame": "查看 Blame",
+    "menuContent": "查看文件内容",
+    "menuContentTitle": "直接查看工作区文件内容（新文件没有提交历史，Blame 会报错）"
+  },
+  "filecontent": {
+    "title": "文件内容：{{path}}"
   }
 }
