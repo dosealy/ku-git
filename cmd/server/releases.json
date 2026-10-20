@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.2.2",
+        "releasedAt": "2026-10-20T05:16:45Z",
+        "mandatory": false,
+        "releaseNotes": "新增获取远程标签与删除远程标签；Blame 支持关键字搜索；文件面板右键可查看文件内容；提交历史操作出错改为右上角弹出提示",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "ed3242a8ff0a010962e06ae1ea8b18b6fde1e0e4f5a823ef4d24bfc6b3448319",
+            "sig": "rc0nV4Ob1pArRC4PIBUr3g77bd8ByOjlKI0wwTVMR1mCHT8XbuD1cFUDuCpjJ4OFzebxqjXMRvVptFSr1dL+AA==",
+            "size": 6716140
+          }
+        ]
+      },
+      {
         "version": "1.2.1",
         "releasedAt": "2026-09-20T08:34:37Z",
         "mandatory": false,
