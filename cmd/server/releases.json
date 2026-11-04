@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.2.3",
+        "releasedAt": "2026-11-04T03:23:56Z",
+        "mandatory": false,
+        "releaseNotes": "提交历史搜索改为在全部历史上搜索主题、正文、作者、SHA 及分支/标签名，并去掉无用的「仅作者」；获取远程标签遇到同名不同提交的标签时可选择用远程版本覆盖；移除授权机制，项目以 Apache-2.0 开源",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "ced676f29bbc321cd33f40b07bdf4dfee3b28cce77853218ad788fc38e27c93f",
+            "sig": "97516StdjiZ00fVriiQPTjJcroEEpZaLKGP1jWCE20eS8rxj0wOH8NFEW90Y0ZwT1zew3WrdetIAgO1qLd1bBQ==",
+            "size": 6712390
+          }
+        ]
+      },
+      {
         "version": "1.2.2",
         "releasedAt": "2026-10-20T05:16:45Z",
         "mandatory": false,
