@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.2.4",
+        "releasedAt": "2026-11-04T03:52:28Z",
+        "mandatory": false,
+        "releaseNotes": "仓库列表加载提速（约 2~4.7 秒降到 0.13 秒）并显示加载中提示；查看文件内容/Blame 的搜索改为 Ctrl+F 右上角悬浮；未提交的新文件查看 Blame 给出可读提示，变更面板右键新增「查看文件内容」；修复重置面板布局后标签名显示异常，文件面板默认放到变更左侧",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "f7e09d97fe08d4434c5a413c6907c0e7a037cb06f7049f9bd1b865bf6d8f6ff3",
+            "sig": "+09w+rcGSEHSZSivKLEhiPYNC/3yd8QMpuuOT8OXmzXzB/YAiZUKoznh1Fd3tjRTQk/B9dzsqNmyuIym4Z4SDQ==",
+            "size": 6714875
+          }
+        ]
+      },
+      {
         "version": "1.2.3",
         "releasedAt": "2026-11-04T03:23:56Z",
         "mandatory": false,
