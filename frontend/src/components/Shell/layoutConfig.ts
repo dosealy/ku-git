@@ -9,7 +9,7 @@ import type {IJsonModel} from 'flexlayout-react';
  *
  *   row(HORZ)
  *   ├── row(VERT) 左列:   仓库(上) + 分支(下)
- *   ├── row(VERT) 中列:   变更/文件(上，同一 tabset 两个 tab) + 提交历史(下)
+ *   ├── row(VERT) 中列:   row(HORZ){文件(左，窄) | 变更(右)}(上) + 提交历史(下)
  *   └── row(VERT) 右列:   差异(上) + 提交详情(下)
  *
  * 为什么不用 border/subLayout：这是 flexlayout 的三选一取舍。border 标签列
@@ -56,12 +56,26 @@ export const defaultLayout: IJsonModel = {
                 weight: 58,
                 children: [
                     {
-                        type: 'tabset',
+                        type: 'row',
+                        id: 'row-center-top',
                         weight: 200,
-                        id: 'tabset-files',
                         children: [
-                            {type: 'tab', id: 'tab-stage', name: 'shell.panels.stage', component: 'stage'},
-                            {type: 'tab', id: 'tab-file-browser', name: 'shell.panels.fileBrowser', component: 'fileBrowser'},
+                            {
+                                type: 'tabset',
+                                weight: 21,
+                                id: 'tabset-file-browser',
+                                children: [
+                                    {type: 'tab', id: 'tab-file-browser', name: 'shell.panels.fileBrowser', component: 'fileBrowser'},
+                                ],
+                            },
+                            {
+                                type: 'tabset',
+                                weight: 79,
+                                id: 'tabset-stage',
+                                children: [
+                                    {type: 'tab', id: 'tab-stage', name: 'shell.panels.stage', component: 'stage'},
+                                ],
+                            },
                         ],
                     },
                     {

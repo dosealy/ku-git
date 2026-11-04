@@ -7,4 +7,4 @@
 // Layout shape: three columns (SmartGit style). The side columns are plain
 // vertical rows in the main tree - not borders, not subLayouts - so every
 // tab can be dragged anywhere; showPanel restores are plain addTab.
-export const LAYOUT_STORAGE_KEY = 'kugit-layout-v14';
+export const LAYOUT_STORAGE_KEY = 'kugit-layout-v15';

@@ -1,5 +1,5 @@
 import {useEffect, useRef} from 'react';
-import {Actions, Layout, Model, Node, TabNode} from 'flexlayout-react';
+import {Layout, Model, TabNode} from 'flexlayout-react';
 import 'flexlayout-react/style/light.css';
 import {RepoTreePanel} from '../RepoTree/RepoTreePanel';
 import {BranchTreePanel} from '../BranchTree/BranchTreePanel';
@@ -12,35 +12,9 @@ import {CommitDetailPanel} from '../CommitGraph/CommitDetailPanel';
 import {useLayoutStore} from '../../state/layoutStore';
 import {LAYOUT_STORAGE_KEY} from '../../state/layoutStorageKey';
 import {PanelErrorBoundary} from './PanelErrorBoundary';
-import {defaultLayout} from './layoutConfig';
 import {formatError} from '../../i18n/formatError';
 import i18nInstance from '../../i18n';
-
-// Map each registered panel component to its i18n name key. This is the
-// single source of truth for "what should this tab be called right now".
-// factory() and the languageChanged handler both go through tName() so
-// they can never drift apart.
-const PANEL_NAME_KEYS: Record<string, string> = {
-    repos: 'shell.panels.repos',
-    branches: 'shell.panels.branches',
-    worktree: 'shell.panels.worktree',
-    stage: 'shell.panels.stage',
-    fileBrowser: 'shell.panels.fileBrowser',
-    diff: 'shell.panels.diff',
-    graph: 'shell.panels.graph',
-    commitDetail: 'shell.panels.commitDetail',
-};
-
-function tName(component: string | undefined): string {
-    if (!component) return '';
-    const key = PANEL_NAME_KEYS[component];
-    if (!key) return component;
-    const translated = i18nInstance.t(key);
-    // i18next returns the key itself when no translation is registered;
-    // fall back to the component name so the tab still has *something*
-    // readable rather than the raw i18n path.
-    return translated === key ? component : (translated as string);
-}
+import {createDefaultModel, relocalizeTabNames, tName} from './panelNames';
 
 function loadModel(): Model {
     const stored = localStorage.getItem(LAYOUT_STORAGE_KEY);
@@ -53,34 +27,7 @@ function loadModel(): Model {
             // fall through to default layout if the stored shape is invalid
         }
     }
-    return Model.fromJson(defaultLayout);
-}
-
-// Rename every tab in the model so its visible name matches the current
-// language. flexlayout-react renders tab titles straight from the node's
-// `name` attribute, so the only way to make tabs follow language
-// changes is to rewrite the attribute. We use the official Actions.renameTab
-// path (not setName directly) so flexlayout's reducer fires and the
-// change is reflected in any subsequent toJson() / persistence cycle.
-//
-// Each tab's name is derived from its component's i18n key; tabs whose
-// component has no registered key are left alone.
-function relocalizeTabNames(model: Model): void {
-    const visit = (node: Node) => {
-        if (node.getType() === 'tab') {
-            const tab = node as TabNode;
-            const id = tab.getId();
-            const component = tab.getComponent() ?? '';
-            if (!id || !component) return;
-            const newName = tName(component);
-            if (newName !== component && newName !== tab.getName()) {
-                model.doAction(Actions.renameTab(id, newName));
-            }
-        }
-        node.getChildren().forEach(visit);
-    };
-    const root = model.getRootRow();
-    if (root) visit(root);
+    return createDefaultModel();
 }
 
 // factory is a plain function invoked by flexlayout's <Layout>, not a

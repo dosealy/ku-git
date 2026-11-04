@@ -1,5 +1,4 @@
 import {useEffect, useRef, useState} from 'react';
-import {Model} from 'flexlayout-react';
 import {useTranslation} from 'react-i18next';
 import {Application} from '@wailsio/runtime';
 import {OpenInExplorer} from '../../../bindings/kugit/internal/service/reposervice';
@@ -10,7 +9,7 @@ import {useLayoutStore} from '../../state/layoutStore';
 import {LAYOUT_STORAGE_KEY} from '../../state/layoutStorageKey';
 import {addRepoWithInit} from '../../actions/repoActions';
 import {showPanel} from './panelActions';
-import {defaultLayout} from './layoutConfig';
+import {createDefaultModel} from './panelNames';
 import {AboutModal} from './AboutModal';
 import {AddRemoteDialog} from './AddRemoteDialog';
 import {CloneDialog} from './CloneDialog';
@@ -110,7 +109,7 @@ export function MenuBar({gitVersion}: {gitVersion: string}) {
         // "正在检测 git 环境…" screen until the user kills and restarts the
         // process. Replacing the model in place lets flexlayout
         // re-render the default layout immediately.
-        setModel(Model.fromJson(defaultLayout));
+        setModel(createDefaultModel());
         try {
             localStorage.removeItem(LAYOUT_STORAGE_KEY);
         } catch {
