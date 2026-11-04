@@ -662,12 +662,29 @@ func (s *RepoService) summarize(repo appstate.Repo) RepoSummary {
 	return summary
 }
 
-// ListRepos returns all registered repos with live branch/ahead-behind info.
+// listReposConcurrency bounds how many repos are inspected at once: enough to
+// hide per-process startup latency, few enough not to swamp the machine or a
+// network drive when many repos are registered.
+const listReposConcurrency = 8
+
+// ListRepos returns all registered repos with live branch/ahead-behind info,
+// in registration order. Repos are inspected concurrently, since each one
+// costs at least one git process.
 func (s *RepoService) ListRepos() []RepoSummary {
-	summaries := make([]RepoSummary, 0, len(s.state.Repos))
-	for _, r := range s.state.Repos {
-		summaries = append(summaries, s.summarize(r))
+	repos := append([]appstate.Repo(nil), s.state.Repos...)
+	summaries := make([]RepoSummary, len(repos))
+	sem := make(chan struct{}, listReposConcurrency)
+	var wg sync.WaitGroup
+	for i, r := range repos {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(i int, r appstate.Repo) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			summaries[i] = s.summarize(r)
+		}(i, r)
 	}
+	wg.Wait()
 	return summaries
 }
 

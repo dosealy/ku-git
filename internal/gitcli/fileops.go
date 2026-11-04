@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,16 +107,31 @@ func (r *Runner) ReadConflictFile(ctx context.Context, dir, path string) (string
 }
 
 // ReadWorkingFile returns path's current working-tree content
-// (repo-relative, forward slashes) as UTF-8 text — backs the "内容"
-// (content) tab in the file history dialog, which exists specifically
-// for files git blame/log can't help with yet: a brand-new file with no
-// commits errors out of `git blame` entirely, but its content is still
-// just sitting on disk. Delegates to ReadConflictFile's exact safety
-// checks (path validation, symlink rejection, UTF-8-only) since reading
-// an arbitrary working-tree file safely is exactly what that already
-// does — nothing here is actually conflict-specific.
+// (repo-relative, forward slashes) as UTF-8 text, backing the "查看文件内容"
+// dialog. It needs no commit history, so it works for brand-new files that
+// `git blame` and `git log` cannot help with. Path validation, symlink
+// rejection and the UTF-8-only rule are shared with ReadConflictFile; only
+// the error messages differ, since a viewer should not point users at merge
+// tools.
 func (r *Runner) ReadWorkingFile(ctx context.Context, dir, path string) (string, error) {
-	return r.ReadConflictFile(ctx, dir, path)
+	content, err := r.ReadConflictFile(ctx, dir, path)
+	if err == nil {
+		return content, nil
+	}
+	if c := i18n.AsCoded(err); c != nil {
+		switch c.Code {
+		case "git.fileops.symlink_conflict":
+			return "", i18n.Newf("git.fileops.view_symlink", errors.New(path), "")
+		case "git.fileops.not_utf8":
+			return "", i18n.Newf("git.fileops.view_not_utf8", errors.New(path), "")
+		case "git.fileops.binary_file":
+			return "", i18n.Newf("git.fileops.view_binary", errors.New(path), "")
+		}
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", i18n.Newf("git.fileops.view_missing", errors.New(path), "")
+	}
+	return "", err
 }
 
 // ResolveConflictContent 把解决后的内容写回工作区文件并 `git add`，
@@ -230,6 +246,11 @@ type BlameLine struct {
 func (r *Runner) Blame(ctx context.Context, dir, path string) ([]BlameLine, error) {
 	res, err := r.Run(ctx, dir, "blame", "--date=iso-strict", "--", path)
 	if err != nil {
+		// A file that is untracked or only staged is not in HEAD yet.
+		var gitErr *GitError
+		if errors.As(err, &gitErr) && strings.Contains(gitErr.Stderr, "no such path") {
+			return nil, i18n.New("git.blame.not_committed")
+		}
 		return nil, err
 	}
 	lines := []BlameLine{}

@@ -627,7 +627,9 @@ export function ListRemotes(repoPath: string): $CancellablePromise<gitcli$0.Remo
 }
 
 /**
- * ListRepos returns all registered repos with live branch/ahead-behind info.
+ * ListRepos returns all registered repos with live branch/ahead-behind info,
+ * in registration order. Repos are inspected concurrently, since each one
+ * costs at least one git process.
  */
 export function ListRepos(): $CancellablePromise<$models.RepoSummary[]> {
     return $Call.ByID(4066331339).then(($result: any) => {

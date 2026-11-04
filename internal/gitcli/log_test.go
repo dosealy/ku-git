@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"kugit/internal/i18n"
 )
 
 // initLogTestRepo builds: C1 (root) -> branch off into "feature" -> merge
@@ -282,5 +284,67 @@ func TestSearchCommits(t *testing.T) {
 	// Empty query returns a non-nil empty slice (nil would become JSON null).
 	if got, err := r.SearchCommits(ctx, dir, ""); err != nil || got == nil || len(got) != 0 {
 		t.Errorf("SearchCommits(\"\") = %v, %v; want empty non-nil, nil", got, err)
+	}
+}
+
+func TestBlameUncommittedFile(t *testing.T) {
+	dir, _, _, _, _ := initLogTestRepo(t)
+	r := NewRunner("")
+	ctx := context.Background()
+
+	// Untracked file: blame has nothing to annotate and must report a
+	// translatable "not committed" error instead of git's raw stderr.
+	if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.Blame(ctx, dir, "new.txt")
+	if c := i18n.AsCoded(err); c == nil || c.Code != "git.blame.not_committed" {
+		t.Fatalf("Blame(untracked) error = %v, want code git.blame.not_committed", err)
+	}
+
+	// Once staged, git can blame the index content, so no error is expected.
+	add := exec.Command("git", "add", "new.txt")
+	add.Dir = dir
+	if out, err := add.CombinedOutput(); err != nil {
+		t.Fatalf("git add failed: %v\n%s", err, out)
+	}
+	if lines, err := r.Blame(ctx, dir, "new.txt"); err != nil || len(lines) != 1 {
+		t.Fatalf("Blame(staged) = %v, %v; want one line", lines, err)
+	}
+
+	// A committed file still blames normally.
+	if lines, err := r.Blame(ctx, dir, "file.txt"); err != nil || len(lines) == 0 {
+		t.Fatalf("Blame(committed) = %v, %v; want lines", lines, err)
+	}
+}
+
+func TestReadWorkingFileErrors(t *testing.T) {
+	dir, _, _, _, _ := initLogTestRepo(t)
+	r := NewRunner("")
+	ctx := context.Background()
+
+	if got, err := r.ReadWorkingFile(ctx, dir, "file.txt"); err != nil || got != "root\n" {
+		t.Fatalf("ReadWorkingFile(file.txt) = %q, %v", got, err)
+	}
+
+	cases := []struct {
+		name string
+		data []byte // nil = leave the file absent
+		code string
+	}{
+		{"missing.txt", nil, "git.fileops.view_missing"},
+		{"binary.bin", []byte("a\x00b"), "git.fileops.view_binary"},
+		{"latin1.txt", []byte{0xe9, 0xe8, 0xff}, "git.fileops.view_not_utf8"},
+	}
+	for _, c := range cases {
+		if c.data != nil {
+			if err := os.WriteFile(filepath.Join(dir, c.name), c.data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := r.ReadWorkingFile(ctx, dir, c.name)
+		if coded := i18n.AsCoded(err); coded == nil || string(coded.Code) != c.code {
+			t.Errorf("ReadWorkingFile(%s) error = %v, want code %s", c.name, err, c.code)
+		}
 	}
 }

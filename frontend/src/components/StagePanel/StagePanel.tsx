@@ -27,6 +27,7 @@ import {ContextMenu, type ContextMenuItem} from '../Shell/ContextMenu';
 import {ConfirmDialog} from '../Shell/ConfirmDialog';
 import {CommitDialog} from '../Shell/CommitDialog';
 import {ConflictResolveDialog} from './ConflictResolveDialog';
+import {FileContentDialog} from '../FileBrowser/FileContentDialog';
 import {FileHistoryDialog} from './FileHistoryDialog';
 import {GitignoreDialog} from './GitignoreDialog';
 
@@ -81,6 +82,7 @@ export function StagePanel() {
     const [stashIncludeUntracked, setStashIncludeUntracked] = useState(false);
     // 文件历史弹窗：显示指定路径的历史/Blame。
     const [historyPath, setHistoryPath] = useState<string | null>(null);
+    const [contentPath, setContentPath] = useState<string | null>(null);
     // 撤销上次操作（reset --hard HEAD@{1}）的确认弹窗。
     const [undoConfirm, setUndoConfirm] = useState(false);
     // .gitignore 编辑弹窗。
@@ -600,6 +602,7 @@ export function StagePanel() {
         // 文件历史（仅单文件）
         if (single) {
             items.push({label: t('stage.menuFileHistory'), title: t('stage.menuFileHistoryTitle'), onClick: () => openFileHistory(single.path)});
+            items.push({label: t('filebrowser.menuContent'), title: t('filebrowser.menuContentTitle'), onClick: () => setContentPath(single.path)});
             items.push({label: t('repotree.openInExplorer'), onClick: () => revealInExplorer(single.path)});
         }
         // 放弃更改（已跟踪且有未暂存修改）
@@ -744,6 +747,10 @@ export function StagePanel() {
                     path={historyPath}
                     onClose={() => setHistoryPath(null)}
                 />
+            )}
+
+            {contentPath && (
+                <FileContentDialog repoPath={repoPath} path={contentPath} onClose={() => setContentPath(null)} />
             )}
 
             {conflictPath && (

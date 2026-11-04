@@ -14,7 +14,65 @@ import (
 // and how many commits it's ahead/behind that upstream. It only touches
 // refs (no working-tree scan), so it stays cheap across many repos — used
 // to populate the multi-repo list without paying a full `git status` per repo.
+//
+// The common case (HEAD on a local branch) is answered by one for-each-ref
+// call; spawning a git process is the dominant cost on Windows, so the
+// multi-step lookup below is only the fallback for detached HEAD and
+// repositories without any commit.
 func (r *Runner) BranchAheadBehind(ctx context.Context, dir string) (branch, upstream string, ahead, behind int, err error) {
+	if branch, upstream, ahead, behind, ok := r.currentBranchTracking(ctx, dir); ok {
+		return branch, upstream, ahead, behind, nil
+	}
+	return r.branchAheadBehindSteps(ctx, dir)
+}
+
+// currentBranchTracking reads the checked-out branch and its tracking state
+// from one `git for-each-ref refs/heads` call. ok is false when no local
+// branch is checked out (detached HEAD, unborn branch) or the call fails, so
+// the caller can fall back to the step-by-step lookup.
+func (r *Runner) currentBranchTracking(ctx context.Context, dir string) (branch, upstream string, ahead, behind int, ok bool) {
+	res, err := r.Run(ctx, dir, "for-each-ref",
+		"--format=%(HEAD)%09%(refname)%09%(upstream)%09%(upstream:track,nobracket)", "refs/heads")
+	if err != nil {
+		return "", "", 0, 0, false
+	}
+	for _, line := range strings.Split(string(res.Stdout), "\n") {
+		fields := strings.SplitN(strings.TrimRight(line, "\r"), "\t", 4)
+		if len(fields) < 4 || fields[0] != "*" {
+			continue
+		}
+		branch = strings.TrimPrefix(fields[1], "refs/heads/")
+		track := fields[3]
+		// A configured upstream that no longer exists counts as "no upstream".
+		if fields[2] == "" || strings.Contains(track, "gone") {
+			return branch, "", 0, 0, true
+		}
+		upstream = strings.TrimPrefix(strings.TrimPrefix(fields[2], "refs/remotes/"), "refs/heads/")
+		// track is "", "ahead N", "behind M" or "ahead N, behind M".
+		for _, part := range strings.Split(track, ",") {
+			f := strings.Fields(part)
+			if len(f) != 2 {
+				continue
+			}
+			n, convErr := strconv.Atoi(f[1])
+			if convErr != nil {
+				continue
+			}
+			switch f[0] {
+			case "ahead":
+				ahead = n
+			case "behind":
+				behind = n
+			}
+		}
+		return branch, upstream, ahead, behind, true
+	}
+	return "", "", 0, 0, false
+}
+
+// branchAheadBehindSteps is the general lookup: it also handles detached HEAD
+// and unborn branches, at the price of up to three git invocations.
+func (r *Runner) branchAheadBehindSteps(ctx context.Context, dir string) (branch, upstream string, ahead, behind int, err error) {
 	res, err := r.Run(ctx, dir, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
 		// 空仓库（unborn HEAD）还没有任何提交，rev-parse 解析不了 HEAD；

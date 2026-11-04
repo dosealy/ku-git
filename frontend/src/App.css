@@ -1061,6 +1061,16 @@ input {
     flex-direction: column;
 }
 
+/* 关闭按钮行固定在弹框底部（右下角）。弹框是固定高度的纵向 flex，
+   只有 Blame/历史分栏这类内容区会撑满剩余高度；报错、"没有历史记录"、
+   加载中这些状态内容很短，按钮若跟在内容后面就会紧贴着文字。
+   margin-top:auto 把它推到底，padding-top 保证内容撑满时仍有间距。 */
+.file-history-modal .modal-actions,
+.file-content-modal .modal-actions {
+    margin-top: auto;
+    padding-top: 0.75rem;
+}
+
 .file-history-modal.maximized,
 .file-content-modal.maximized {
     width: 100vw;
@@ -1280,18 +1290,32 @@ input {
     overflow-x: auto;
 }
 
-/* Blame 搜索条：内容子串匹配 + 上一个/下一个跳转。 */
-.blame-search-bar {
+/* Ctrl+F 查找：悬浮在内容区右上角的搜索框（.find-host 是相对定位容器）。 */
+.find-host {
+    position: relative;
+    flex: 1;
+    min-height: 0;
     display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.3rem 0.6rem;
-    margin-bottom: 0.4rem;
+    flex-direction: column;
 }
 
-.blame-search-input {
-    flex: 1;
-    min-width: 0;
+.find-box {
+    position: absolute;
+    top: 8px;
+    right: 22px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.3rem 0.4rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.find-input {
+    width: 12rem;
     padding: 0.25rem 0.5rem;
     font-size: 0.8rem;
     border: 1px solid var(--border);
@@ -1300,19 +1324,19 @@ input {
     color: var(--text);
 }
 
-.blame-search-input:focus {
+.find-input:focus {
     border-color: var(--brand);
     outline: none;
 }
 
-.blame-search-count {
+.find-count {
     flex-shrink: 0;
     color: var(--text-muted);
     font-size: 0.72rem;
     white-space: nowrap;
 }
 
-.blame-search-nav {
+.find-nav {
     flex-shrink: 0;
     width: 1.6rem;
     height: 1.6rem;
@@ -1327,12 +1351,12 @@ input {
     cursor: pointer;
 }
 
-.blame-search-nav:hover:not(:disabled) {
+.find-nav:hover:not(:disabled) {
     border-color: var(--brand);
     color: var(--brand);
 }
 
-.blame-search-nav:disabled {
+.find-nav:disabled {
     opacity: 0.35;
     cursor: default;
 }

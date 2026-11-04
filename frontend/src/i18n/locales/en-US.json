@@ -685,7 +685,14 @@
       "not_utf8": "{{stderr}} is not UTF-8 text (possibly another encoding); resolve it with an external merge tool",
       "binary_file": "{{stderr}} is a binary file; resolve it with an external merge tool",
       "add_failed": "git add failed: {{stderr}}",
-      "nothing_to_undo": "Nothing to undo: the reflog has no previous step"
+      "nothing_to_undo": "Nothing to undo: the reflog has no previous step",
+      "view_symlink": "{{stderr}} is a symlink; its content is not shown",
+      "view_not_utf8": "{{stderr}} is not UTF-8 text (it may use another encoding), so its content cannot be shown",
+      "view_binary": "{{stderr}} is a binary file, so its content cannot be shown",
+      "view_missing": "{{stderr}} does not exist in the working tree (it may have been deleted)"
+    },
+    "blame": {
+      "not_committed": "This file has no commits yet, so Blame is unavailable. Use \"View file content\" in the context menu to read its current content."
     },
     "tag": {
       "message_invalid_chars": "Tag message contains invalid characters"
@@ -764,7 +771,8 @@
     "trackingUpstream": "Tracking {{branch}}",
     "untracked": "Not tracked",
     "emptyGroup": "(empty - drag repos into this group)",
-    "emptyRepoList": "No repos yet. Click + in the top right to add one"
+    "emptyRepoList": "No repos yet. Click + in the top right to add one",
+    "loadingRepos": "Loading repositories…"
   },
   "worktree": {
     "noRepo": "Select a repository in the Repos panel on the left first",
@@ -936,7 +944,8 @@
     "blameSearchCount": "{{current}}/{{total}}",
     "blameSearchNoMatch": "No matches",
     "blameSearchPrev": "Previous match (Shift+Enter)",
-    "blameSearchNext": "Next match (Enter)"
+    "blameSearchNext": "Next match (Enter)",
+    "blameSearchClose": "Close search (Esc)"
   },
   "filebrowser": {
     "noRepo": "Select a repository in the Repos panel on the left first",
@@ -944,7 +953,7 @@
     "empty": "No files in this directory",
     "menuBlame": "View blame",
     "menuContent": "View file content",
-    "menuContentTitle": "View the working-tree content directly (a new file has no commit history, so Blame errors out)"
+    "menuContentTitle": "View the working-tree content directly (a new file has no commit history, so Blame is unavailable)"
   },
   "filecontent": {
     "title": "File content: {{path}}"

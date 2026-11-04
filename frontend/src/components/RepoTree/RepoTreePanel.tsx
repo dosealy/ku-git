@@ -57,6 +57,8 @@ export function RepoTreePanel() {
     const {t} = useTranslation();
     const [groups, setGroups] = useState<appstate.Group[]>([]);
     const [repos, setRepos] = useState<service.RepoSummary[]>([]);
+    // 首次加载完成前列表为空，不能把它当成"没有仓库"展示。
+    const [reposLoaded, setReposLoaded] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const [menuFor, setMenuFor] = useState<{
@@ -115,7 +117,8 @@ export function RepoTreePanel() {
                 const active = r.find((repo) => repo.path === repoPath);
                 if (active) updateSummary(active);
             })
-            .catch((err) => setError(String(err)));
+            .catch((err) => setError(String(err)))
+            .finally(() => setReposLoaded(true));
     };
 
     useEffect(refresh, [refreshToken]);
@@ -842,7 +845,7 @@ export function RepoTreePanel() {
                         {!isCollapsed && (
                             <ul className="tree-children tree-children--indent">
                                 {reposInGroup(g.id).map(renderRepoRow)}
-                                {reposInGroup(g.id).length === 0 && <li className="tree-row empty">{t('repotree.emptyGroup')}</li>}
+                                {reposLoaded && reposInGroup(g.id).length === 0 && <li className="tree-row empty">{t('repotree.emptyGroup')}</li>}
                             </ul>
                         )}
                     </div>
@@ -872,7 +875,8 @@ export function RepoTreePanel() {
                     {!ungroupedCollapsed && (
                         <ul className="tree-children tree-children--indent">
                             {ungroupedRepos.map(renderRepoRow)}
-                            {repos.length === 0 && <li className="tree-row empty">{t('repotree.emptyRepoList')}</li>}
+                            {!reposLoaded && <li className="tree-row empty">{t('repotree.loadingRepos')}</li>}
+                            {reposLoaded && repos.length === 0 && <li className="tree-row empty">{t('repotree.emptyRepoList')}</li>}
                         </ul>
                     )}
                 </div>

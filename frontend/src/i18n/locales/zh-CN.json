@@ -685,7 +685,14 @@
       "not_utf8": "{{stderr}} 不是 UTF-8 文本（可能是其他编码），请改用外部合并工具解决",
       "binary_file": "{{stderr}} 是二进制文件，请改用外部合并工具解决",
       "add_failed": "git add 失败：{{stderr}}",
-      "nothing_to_undo": "reflog 中没有可撤销的上一步"
+      "nothing_to_undo": "reflog 中没有可撤销的上一步",
+      "view_symlink": "{{stderr}} 是符号链接，不显示内容",
+      "view_not_utf8": "{{stderr}} 不是 UTF-8 文本（可能是其他编码），无法显示内容",
+      "view_binary": "{{stderr}} 是二进制文件，无法显示内容",
+      "view_missing": "{{stderr}} 在工作区中不存在（可能已被删除）"
+    },
+    "blame": {
+      "not_committed": "该文件还没有提交记录，无法显示 Blame。可在右键菜单中使用“查看文件内容”查看当前内容。"
     },
     "tag": {
       "message_invalid_chars": "标签说明包含非法字符"
@@ -764,7 +771,8 @@
     "trackingUpstream": "追踪 {{branch}}",
     "untracked": "未追踪",
     "emptyGroup": "（空 - 拖动仓库到此分组）",
-    "emptyRepoList": "还没有仓库，点击右上角 + 添加"
+    "emptyRepoList": "还没有仓库，点击右上角 + 添加",
+    "loadingRepos": "正在加载仓库…"
   },
   "worktree": {
     "noRepo": "请先在左侧“仓库”面板选择一个仓库",
@@ -936,7 +944,8 @@
     "blameSearchCount": "{{current}}/{{total}}",
     "blameSearchNoMatch": "无匹配",
     "blameSearchPrev": "上一个匹配（Shift+Enter）",
-    "blameSearchNext": "下一个匹配（Enter）"
+    "blameSearchNext": "下一个匹配（Enter）",
+    "blameSearchClose": "关闭搜索（Esc）"
   },
   "filebrowser": {
     "noRepo": "请先在左侧“仓库”面板选择一个仓库",
@@ -944,7 +953,7 @@
     "empty": "此目录下没有文件",
     "menuBlame": "查看 Blame",
     "menuContent": "查看文件内容",
-    "menuContentTitle": "直接查看工作区文件内容（新文件没有提交历史，Blame 会报错）"
+    "menuContentTitle": "直接查看工作区文件内容（新文件没有提交历史，无法 Blame）"
   },
   "filecontent": {
     "title": "文件内容：{{path}}"
