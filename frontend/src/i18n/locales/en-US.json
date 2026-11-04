@@ -109,7 +109,7 @@
     "theme": "Theme",
     "themeDesc": "Light / Dark / Follow system.",
     "telemetry": "Anonymous usage stats",
-    "telemetryDesc": "Help us understand which features are used so we can improve them."
+    "telemetryDesc": "Once a minute, sends a randomly generated anonymous ID, the OS, the architecture and the app version to the website to count active users. Repository paths, user names, emails and code are never uploaded. Nothing is sent when this is off."
   },
   "about": {
     "title": "About KuGit",

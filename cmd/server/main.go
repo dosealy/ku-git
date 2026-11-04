@@ -900,6 +900,9 @@ var i18n = map[string]translations{
 		"feat.friendly.title": "更顺手",
 		"feat.friendly.body":  "暂存、分支、变基、冲突解决，常用操作一步直达。",
 		"tile.recommended":    "推荐",
+		"footer.license":      "KuGit 基于 Apache License 2.0 开源。",
+		"footer.source":       "源码",
+		"footer.privacy":      "客户端会匿名上报活跃统计（随机 ID、系统、版本），可在软件「关于」中关闭，不会上传仓库路径、账号或代码。",
 		// Platform labels keyed by (os,arch)
 		"plat.windows-amd64": "Windows 10/11",
 		"plat.windows-arm64": "Windows on ARM",
@@ -937,6 +940,9 @@ var i18n = map[string]translations{
 		"feat.friendly.title": "Friendlier",
 		"feat.friendly.body":  "Staging, branches, rebasing, conflict resolution — everyday actions, one click away.",
 		"tile.recommended":    "Recommended",
+		"footer.license":      "KuGit is open source under the Apache License 2.0.",
+		"footer.source":       "Source",
+		"footer.privacy":      "The app reports anonymous usage statistics (random ID, OS, version). You can turn this off in About; repository paths, accounts and code are never uploaded.",
 		"plat.windows-amd64":  "Windows 10/11",
 		"plat.windows-arm64":  "Windows on ARM",
 		"plat.macos-amd64":    "macOS (Intel)",
@@ -1150,6 +1156,9 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
   .hero.empty { padding:110px 0 90px; }
   .empty-icon { width:56px; height:56px; margin:0 auto 18px; display:block; color:var(--muted); opacity:.7; }
   section.block { padding:26px 0 8px; }
+  .site-footer { padding:40px 0 36px; text-align:center; font-size:.85rem; color:var(--muted); }
+  .site-footer a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
+  .site-footer p { margin:4px 0; }
   h2.sec { margin:0 0 22px; font-size:24px; letter-spacing:-.02em; position:relative; padding-bottom:12px; }
   h2.sec::after { content:""; position:absolute; left:0; bottom:0; width:44px; height:3px; border-radius:2px; background:var(--grad); }
   .features { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; }
@@ -1309,6 +1318,13 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
   {{end}}
 </div>
 
+<footer class="site-footer">
+  <div class="wrap">
+    <p>{{t .Lang "footer.license"}} <a href="{{.SourceRepo}}">{{t .Lang "footer.source"}}</a></p>
+    <p>{{t .Lang "footer.privacy"}}</p>
+  </div>
+</footer>
+
 <script>
 (function () {
   var ua = navigator.userAgent;
@@ -1337,13 +1353,17 @@ var landingTmpl = template.Must(template.New("landing").Funcs(template.FuncMap{
 // URLs the language switcher should link to (depends on whether
 // the current request is on the root URL "/" or under a lang prefix).
 type landingData struct {
-	Lang      lang
-	ZhHref    string
-	EnHref    string
-	Latest    *landingRelease
-	Platforms []landingPlatform
-	Changelog []landingRelease
+	Lang       lang
+	ZhHref     string
+	EnHref     string
+	SourceRepo string
+	Latest     *landingRelease
+	Platforms  []landingPlatform
+	Changelog  []landingRelease
 }
+
+// sourceRepoURL is where the "view source" button on the landing page points.
+const sourceRepoURL = "https://github.com/dosealy/ku-git"
 
 type landingRelease struct {
 	Version           string
@@ -1423,7 +1443,7 @@ func (s *server) handleLandingEn(w http.ResponseWriter, r *http.Request) {
 // serves every supported locale.
 func (s *server) handleLanding(w http.ResponseWriter, r *http.Request, l lang) {
 	rels := s.releases.all()
-	data := landingData{Lang: l}
+	data := landingData{Lang: l, SourceRepo: sourceRepoURL}
 
 	// Lang switcher hrefs. When we're on the bare "/" URL the
 	// switcher links to "/?lang=…" (so it doesn't append a path
@@ -1447,7 +1467,8 @@ func (s *server) handleLanding(w http.ResponseWriter, r *http.Request, l lang) {
 			ReleasedAt:        latest.ReleasedAt,
 			ReleasedAtDisplay: formatReleaseDate(latest.ReleasedAt),
 			Mandatory:         latest.Mandatory,
-			HasSource:         false,
+			HasSource:         true,
+			SourceURL:         sourceRepoURL,
 		}
 	}
 
