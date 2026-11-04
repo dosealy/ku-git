@@ -1,6 +1,6 @@
 // Package graph assigns visual lanes to a commit DAG for the commit graph
-// view — the lane-assignment algorithm described in the project plan
-// (highest bug-risk component: gets heavy dedicated test coverage).
+// view. The lane-assignment algorithm is subtle (interleaved lanes, merges,
+// truncated windows), so it is covered by dedicated tests.
 package graph
 
 // CommitNode is one entry from the topology walk: sha + parent shas, in
@@ -38,7 +38,7 @@ type edgeRef struct {
 // before parents — the order `git rev-list --date-order --parents` or
 // `--topo-order --parents` produces).
 //
-// Algorithm (see project plan section 3): activeLanes[i] tracks which SHA
+// Algorithm: activeLanes[i] tracks which SHA
 // lane i is currently "expecting" as its next commit. For each commit: find
 // or allocate its lane, then set up its parents' expectations — the first
 // parent continues in the same lane (or, if that SHA is already expected in
@@ -52,9 +52,9 @@ type edgeRef struct {
 // reference that gets resolved — filling in ToRow — once that occupant is
 // actually found, rather than assuming it's the very next row.
 //
-// Full (non-incremental) computation — fine for a first pass over a bounded
-// window of commits. M6 replaces this with an incremental version that only
-// recomputes newly-arrived commits for large histories.
+// Full (non-incremental) computation: the whole window is laid out on every
+// call, which stays fast enough for tens of thousands of commits (see
+// BenchmarkLayout10k/50k).
 func Layout(commits []CommitNode) []Row {
 	rows := make([]Row, 0, len(commits))
 	// activeLanes[i] == "" means lane i is free.

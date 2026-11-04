@@ -1,8 +1,5 @@
 import {create} from 'zustand';
 
-// 心跳的 baseURL 优先从 Wails 端的环境变量里读，dev 模式可手动覆盖
-// 在浏览器中无法直接读 OS 环境变量，所以通过后端透传一个 GetUpdateBaseURL
-// 这样的方法更稳；目前先固定为默认域名 + 进程前缀判断。
 // 隐私说明：本 store 只保存一个随机生成的 instance_id，
 // 不上传任何仓库路径、用户名、邮箱。
 

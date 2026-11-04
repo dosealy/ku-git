@@ -347,9 +347,8 @@ const createNoWindow = 0x08000000
 
 // scheduleSilentInstall spawns a detached, hidden PowerShell that outlives
 // this process: it polls our PID until the app has fully exited (WebView2
-// shutdown can take seconds — a fixed delay here is what let the 1.1.2
-// helper install into a still-locked KuGit.exe, which NSIS silently
-// skips), runs the NSIS installer with /S pinned to the current install
+// shutdown can take seconds — a fixed delay could let the installer run
+// against a still-locked KuGit.exe, which NSIS silently skips), runs the NSIS installer with /S pinned to the current install
 // directory, compares the exe's mtime before/after to detect that silent
 // skip (NSIS exits 0 either way), relaunches the app, and on failure
 // writes install.log next to the installer and pops up a dialog. The
@@ -533,8 +532,6 @@ func UpdateDir() (string, error) {
 	return dir, nil
 }
 
-// normalizeVersion strips an optional leading "v" so it round-trips with
-// semver.
 // VersionNewer reports whether target is strictly newer than current,
 // using the same parsing rules as CheckLatest. A target that cannot be
 // parsed is never "newer" (a row pointing at a garbage version is
@@ -552,6 +549,8 @@ func VersionNewer(target, current string) bool {
 	return t.GreaterThan(c)
 }
 
+// normalizeVersion strips an optional leading "v" so it round-trips with
+// semver.
 func normalizeVersion(v string) string {
 	if len(v) > 0 && (v[0] == 'v' || v[0] == 'V') {
 		return v[1:]

@@ -60,7 +60,7 @@ func TestPushSubmodulesOnDemand(t *testing.T) {
 	git(parent, "add", ".")
 	git(parent, "commit", "-m", "parent init")
 	git(parent, "push", "-u", "origin", "HEAD")
-	// CVE-2022-39253 之后，用本地路径 submodule add 需要显式放行 file 协议。
+	// CVE-2022-39253 的缓解使本地路径 submodule add 需要显式放行 file 协议。
 	git(parent, "-c", "protocol.file.allow=always", "submodule", "add", filepath.ToSlash(subOrigin), "libs/sub")
 	git(parent, "commit", "-m", "add submodule")
 	git(parent, "push", "-u", "origin", "HEAD")

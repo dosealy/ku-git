@@ -246,7 +246,7 @@ export function RepoTreePanel() {
     };
 
     // 统一的“添加仓库…”入口：走共享 repoActions 流程（结构化结果，
-    // 非 git 目录弹自定义初始化确认框）。不再解析错误消息前缀。
+    // 非 git 目录弹自定义初始化确认框）。
     const addRepo = async (groupId: string) => {
         setEmptyMenu(null);
         setError(null);
@@ -295,8 +295,8 @@ export function RepoTreePanel() {
         // records a string on the repo record. Re-fetching ListGroups or
         // ListRepos after a move would force us to re-run `git status`
         // for every repo (each call costs 100-500ms of disk I/O in
-        // .git/index parsing), which is what made the drop *feel* slow
-        // and flash the whole tree. Optimistic local update + a single
+        // .git/index parsing), making the drop feel slow and flash the
+        // whole tree. Optimistic local update + a single
         // fire-and-forget RPC, with rollback on failure, is enough.
         const previous = repos.find((r) => r.path === path);
         const previousGroupId = previous?.groupId ?? '';
@@ -718,10 +718,9 @@ export function RepoTreePanel() {
     };
 
     return (
-        // No panel toolbar: the tab already says 仓库, and the actions that
-        // lived here (add repo / add remote / new group) moved to the
-        // menu bar's 仓库 menu and the panel-body context menus. The panel
-        // is pure content now.
+        // No panel toolbar: the tab already says 仓库; add repo / add
+        // remote / new group live in the menu bar's 仓库 menu and the
+        // panel-body context menus.
         <div className="panel repo-tree-panel" onClick={() => setMenuFor(null)}>
             {error && <pre className="detail">{error}</pre>}
 

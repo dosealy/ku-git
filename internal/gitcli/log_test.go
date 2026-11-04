@@ -208,3 +208,79 @@ func TestCommitDetail(t *testing.T) {
 		t.Errorf("detail.Files = %+v, want to include feature.txt (brought in by the merge)", detail.Files)
 	}
 }
+
+func TestSearchCommits(t *testing.T) {
+	dir, rootSHA, featureSHA, mainTipSHA, mergeSHA := initLogTestRepo(t)
+	r := NewRunner("")
+	ctx := context.Background()
+
+	// A commit with a distinctive body and a different author, to cover the
+	// body match and the author match separately.
+	cmd := exec.Command("git", "commit", "--allow-empty", "-m", "subject line", "-m", "Detail about the Widget refactor")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=Alice Zhang", "GIT_AUTHOR_EMAIL=alice@corp.example",
+		"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com",
+	)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git commit failed: %v\n%s", err, out)
+	}
+	rev := exec.Command("git", "rev-parse", "HEAD")
+	rev.Dir = dir
+	out, err := rev.CombinedOutput()
+	if err != nil {
+		t.Fatalf("rev-parse failed: %v\n%s", err, out)
+	}
+	aliceSHA := string(out[:40])
+
+	has := func(shas []string, want string) bool {
+		for _, s := range shas {
+			if s == want {
+				return true
+			}
+		}
+		return false
+	}
+
+	cases := []struct {
+		query string
+		want  []string
+		deny  []string
+	}{
+		{"FEATURE COMMIT", []string{featureSHA}, []string{rootSHA, mainTipSHA}}, // subject, case-insensitive
+		{"merge feature", []string{mergeSHA}, []string{featureSHA}},
+		{"widget refactor", []string{aliceSHA}, []string{rootSHA}}, // body
+		{"alice", []string{aliceSHA}, []string{rootSHA, mergeSHA}}, // author name
+		{"corp.example", []string{aliceSHA}, []string{rootSHA}},    // author email
+		{"commit", []string{rootSHA, featureSHA, mainTipSHA}, []string{aliceSHA}},
+	}
+	for _, c := range cases {
+		got, err := r.SearchCommits(ctx, dir, c.query)
+		if err != nil {
+			t.Fatalf("SearchCommits(%q) error = %v", c.query, err)
+		}
+		for _, w := range c.want {
+			if !has(got, w) {
+				t.Errorf("SearchCommits(%q) missing %s; got %v", c.query, w[:7], got)
+			}
+		}
+		for _, d := range c.deny {
+			if has(got, d) {
+				t.Errorf("SearchCommits(%q) unexpectedly contains %s", c.query, d[:7])
+			}
+		}
+	}
+
+	// Plain text, not a regex: "." must not act as a wildcard.
+	if got, _ := r.SearchCommits(ctx, dir, "feature.commit"); len(got) != 0 {
+		t.Errorf("SearchCommits(\"feature.commit\") matched as regex: %v", got)
+	}
+	// A leading "-" must be treated as text, not as a git option.
+	if got, err := r.SearchCommits(ctx, dir, "--all"); err != nil || len(got) != 0 {
+		t.Errorf("SearchCommits(\"--all\") = %v, %v; want empty, nil", got, err)
+	}
+	// Empty query returns a non-nil empty slice (nil would become JSON null).
+	if got, err := r.SearchCommits(ctx, dir, ""); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("SearchCommits(\"\") = %v, %v; want empty non-nil, nil", got, err)
+	}
+}

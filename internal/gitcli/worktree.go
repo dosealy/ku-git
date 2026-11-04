@@ -11,12 +11,12 @@ import (
 
 // Worktree is one row of `git worktree list --porcelain`.
 type Worktree struct {
-	Path      string `json:"path"`      // absolute working tree path
-	Head      string `json:"head"`      // HEAD sha ("" for detached? porcelain always prints it)
-	Branch    string `json:"branch"`    // full ref name, "" when bare/detached
-	Detached  bool   `json:"detached"`
-	Bare      bool   `json:"bare"`
-	IsMain    bool   `json:"isMain"`    // the primary working tree (first row)
+	Path     string `json:"path"`   // absolute working tree path
+	Head     string `json:"head"`   // HEAD sha ("" for detached? porcelain always prints it)
+	Branch   string `json:"branch"` // full ref name, "" when bare/detached
+	Detached bool   `json:"detached"`
+	Bare     bool   `json:"bare"`
+	IsMain   bool   `json:"isMain"` // the primary working tree (first row)
 }
 
 // ListWorktrees returns all working trees of the repo. The first entry is

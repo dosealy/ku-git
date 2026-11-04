@@ -17,6 +17,7 @@ import {
     PushTag,
     ResetToCommit,
     RevertCommit,
+    SearchCommits,
 } from '../../../bindings/kugit/internal/service/reposervice';
 import i18n from '../../i18n';
 import {useActiveRepoStore} from '../../state/activeRepoStore';
@@ -99,11 +100,13 @@ export function CommitGraphView() {
     const [error, setError] = useState<string | null>(null);
 
     const [rowMenu, setRowMenu] = useState<{x: number; y: number; sha: string} | null>(null);
-    // 提交历史过滤：关键字（匹配主题/作者）+ 模式（全部/仅作者）。
-    // 纯前端过滤已加载窗口内的提交——配合无限滚动，用户想搜更早的
-    // 历史时继续下拉加载即可。
+    // 提交历史过滤：关键字匹配主题 / 正文 / 作者（名字或邮箱）/ SHA 前缀 /
+    // 分支与标签名。主题/作者由后端 git 在全部历史上搜索（见下方
+    // SearchCommits），不依赖前端已加载的提交详情——详情只为屏幕内的行
+    // 懒加载，靠它过滤只能命中"恰好滚动到过"的提交。
     const [filterText, setFilterText] = useState('');
-    const [filterByAuthor, setFilterByAuthor] = useState(false);
+    // null = 没有进行中的搜索结果（关键字为空，或结果尚未返回）。
+    const [searchMatches, setSearchMatches] = useState<Set<string> | null>(null);
     const [tagForm, setTagForm] = useState<{sha: string; name: string; message: string} | null>(null);
     const [pushTagForm, setPushTagForm] = useState<{tag: string} | null>(null);
     // 重置模式选择弹窗（soft/mixed/hard 三选一）与还原确认弹窗。
@@ -304,9 +307,8 @@ export function CommitGraphView() {
                 // actually expanded the window: a plain refresh
                 // (refreshToken bump) that returns the same row count says
                 // nothing about whether more history exists (the window is
-                // simply full), and treating it as "no more" used to
-                // permanently kill infinite scrolling after any
-                // file-change-driven refresh.
+                // simply full); treating it as "no more" would permanently
+                // disable infinite scrolling after any file-change refresh.
                 if (maxCount > prevMaxCountRef.current && newRows.length === prevRowCountRef.current) {
                     setHasMore(false);
                 }
@@ -322,28 +324,55 @@ export function CommitGraphView() {
             });
     }, [repoPath, refreshToken, maxCount]);
 
+    const filterQuery = filterText.trim().toLowerCase();
+
+    // 关键字变化后防抖 250ms 再让后端搜索；过期响应（关键字又变了/切仓库）
+    // 直接丢弃。
+    useEffect(() => {
+        setSearchMatches(null);
+        if (!repoPath || !filterQuery) return;
+        let cancelled = false;
+        const timer = setTimeout(() => {
+            SearchCommits(repoPath, filterText.trim())
+                .then((shas) => {
+                    if (!cancelled) setSearchMatches(new Set(shas ?? []));
+                })
+                .catch(() => {
+                    // 搜索失败时退化为只按 SHA/分支名匹配，不打断界面。
+                    if (!cancelled) setSearchMatches(new Set());
+                });
+        }, 250);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+        // refreshToken：提交/拉取后历史变了，结果要重新算。
+    }, [repoPath, filterText, filterQuery, refreshToken]);
+
     // 过滤后的行：关键字为空时原样返回（保持引用稳定，不破坏 memo 链）。
-    // 有过滤时只保留详情已加载且匹配的提交——图上的连线/dot 会因此稀疏，
-    // 这是有意为之：过滤模式下用户关心的是匹配的提交本身。
+    // 有过滤时只保留匹配的提交——图上的连线/dot 会因此稀疏，这是有意为之：
+    // 过滤模式下用户关心的是匹配的提交本身。
     const visibleRows = useMemo(() => {
-        const q = filterText.trim().toLowerCase();
-        if (!q) return rows;
+        if (!filterQuery) return rows;
         return rows.filter((row) => {
-            const commit = commitCache.get(row.sha);
-            if (!commit) return false;
-            if (filterByAuthor) {
-                return (
-                    commit.author?.toLowerCase().includes(q) ||
-                    commit.authorEmail?.toLowerCase().includes(q)
-                );
-            }
-            return (
-                commit.subject?.toLowerCase().includes(q) ||
-                commit.author?.toLowerCase().includes(q) ||
-                row.sha.toLowerCase().includes(q)
-            );
+            if (searchMatches?.has(row.sha)) return true;
+            if (row.sha.startsWith(filterQuery)) return true;
+            const decos = decorationsBySHA.get(row.sha);
+            return decos?.some((d) => d.name.toLowerCase().includes(filterQuery)) ?? false;
         });
-    }, [rows, commitCache, filterText, filterByAuthor]);
+    }, [rows, filterQuery, searchMatches, decorationsBySHA]);
+
+    // 过滤时历史可能比已加载的窗口更长：只要后端命中的提交里还有没出现在
+    // 当前窗口的，就继续扩窗口，直到全部覆盖或历史到头。靠 loading 门控，
+    // 每次扩窗口加载完才会评估下一次。
+    useEffect(() => {
+        if (!searchMatches || searchMatches.size === 0 || !hasMore || loading) return;
+        let inWindow = 0;
+        for (const row of rows) {
+            if (searchMatches.has(row.sha)) inWindow++;
+        }
+        if (inWindow < searchMatches.size) setMaxCount((c) => c + PAGE_SIZE);
+    }, [searchMatches, rows, hasMore, loading]);
 
     const virtualizer = useVirtualizer({
         count: visibleRows.length,
@@ -495,9 +524,9 @@ export function CommitGraphView() {
     //
     // Sizing is split from drawing: assigning canvas.width/height *always*
     // clears the canvas and reallocates the pixel buffer (even when the
-    // values are identical), so doing it inside the scroll-driven draw
-    // effect below meant a full buffer realloc + repaint on every scroll
-    // frame. This effect only fires when the lane count or viewport
+    // values are identical), so it must not happen in the scroll-driven draw
+    // effect below (it would realloc + repaint on every scroll frame). This
+    // effect only fires when the lane count or viewport
     // actually changes; it also re-applies the DPR transform, which every
     // canvas.width assignment resets to the identity matrix.
     useEffect(() => {
@@ -534,8 +563,8 @@ export function CommitGraphView() {
         // visible ones: an edge can span dozens of rows (a branch lane
         // whose next commit is far away), so when its origin row is above
         // the overscan window and its target below, the segment crossing
-        // the viewport would otherwise be missing — lane lines visibly
-        // broke up while scrolling. The bezier's control points sit at
+        // the viewport would otherwise be missing and lane lines would
+        // visibly break up while scrolling. The bezier's control points sit at
         // the vertical midpoint, which clamps the curve's y-range to
         // [y1, y2]; when both endpoints are on the same side of the
         // viewport the curve provably cannot intersect it, so those
@@ -596,30 +625,29 @@ export function CommitGraphView() {
     if (rows.length === 0) {
         return <div className="panel empty-hint">{t('graph.empty.noCommits')}</div>;
     }
+    const filterBar = (
+        <div className="commit-graph-filter-bar">
+            <input
+                className="commit-graph-filter-input"
+                placeholder={t('graph.filter.placeholder')}
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+            />
+            {filterText.trim() && (
+                <button className="commit-graph-filter-clear" onClick={() => setFilterText('')}>
+                    {t('graph.filter.clear')}
+                </button>
+            )}
+        </div>
+    );
     if (visibleRows.length === 0) {
+        // 搜索结果还没回来时先显示"搜索中"，避免输入后闪一下"没有匹配"。
+        const searching = filterQuery !== '' && searchMatches === null;
         return (
             <div className="commit-graph-view">
-                <div className="commit-graph-filter-bar">
-                    <input
-                        className="commit-graph-filter-input"
-                        placeholder={t('graph.filter.placeholder')}
-                        value={filterText}
-                        onChange={(e) => setFilterText(e.target.value)}
-                    />
-                    <label className="commit-graph-filter-mode" title={t('graph.filter.authorOnlyTitle')}>
-                        <input
-                            type="checkbox"
-                            checked={filterByAuthor}
-                            onChange={(e) => setFilterByAuthor(e.target.checked)}
-                        />
-                        {t('graph.filter.authorOnly')}
-                    </label>
-                    <button className="commit-graph-filter-clear" onClick={() => setFilterText('')}>
-                        {t('graph.filter.clear')}
-                    </button>
-                </div>
+                {filterBar}
                 <div className="panel empty-hint">
-                    {t('graph.filter.noMatch', {query: filterText.trim()})}
+                    {searching ? t('graph.filter.searching') : t('graph.filter.noMatch', {query: filterText.trim()})}
                 </div>
             </div>
         );
@@ -627,27 +655,7 @@ export function CommitGraphView() {
 
     return (
         <div className="commit-graph-view">
-            <div className="commit-graph-filter-bar">
-                <input
-                    className="commit-graph-filter-input"
-                    placeholder={t('graph.filter.placeholder')}
-                    value={filterText}
-                    onChange={(e) => setFilterText(e.target.value)}
-                />
-                <label className="commit-graph-filter-mode" title={t('graph.filter.authorOnlyTitle')}>
-                    <input
-                        type="checkbox"
-                        checked={filterByAuthor}
-                        onChange={(e) => setFilterByAuthor(e.target.checked)}
-                    />
-                    {t('graph.filter.authorOnly')}
-                </label>
-                {filterText.trim() && (
-                    <button className="commit-graph-filter-clear" onClick={() => setFilterText('')}>
-                        {t('graph.filter.clear')}
-                    </button>
-                )}
-            </div>
+            {filterBar}
             {/* Non-scrolling overlay covering the whole view; only the lane
                 area (left of canvasWidth) ever has drawn pixels, the rest
                 stays transparent so the text rows underneath show through. */}

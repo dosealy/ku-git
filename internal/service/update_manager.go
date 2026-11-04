@@ -15,7 +15,7 @@ import (
 )
 
 // Update lifecycle states, persisted as the "status" field of state.json.
-// They mirror the reference state machine:
+// They form this state machine:
 //
 //	checked ──下载──▶ ready ──安装──▶ (重启进入新版本)
 //	   │  ▲              │
@@ -106,8 +106,8 @@ func (m *updateManager) load() {
 	if st.Status == "" {
 		return
 	}
-	// 保留持久化时的 Current：recover() 靠它识别“行由旧构建写入”。
-	// （读进来就覆盖成运行版本会让那次比较永远相等，变成死代码。）
+	// 保留持久化时的 Current：recover() 靠它识别“行由旧构建写入”，
+	// 读入时若覆盖成运行版本，该比较将恒为相等。
 	// recover() 处理完后 Current 无论如何都会归位为本次运行的版本。
 	m.st = st
 }
@@ -217,14 +217,13 @@ func (m *updateManager) noteCheck(res *updater.CheckResult) {
 // RPC request context: it must survive the calling component unmounting
 // and only stop via CancelUpdateDownload or app shutdown. A target that
 // is not newer than the running build is refused outright — staging the
-// running/older version is exactly what produced the never-clearing
-// "ready" badge.
+// running/older version would leave a "ready" badge that can never clear.
 func (m *updateManager) startDownload(info *updater.UpdateInfo) (UpdateStatus, error) {
 	if info == nil {
 		return UpdateStatus{}, fmt.Errorf("missing update info")
 	}
-	// 目标必须比运行版本新：下载“已经是的版本”不是本功能的目的，
-	// 也正是“更新已就绪”角标清不掉那次事故的直接来源。
+	// 目标必须比运行版本新：下载“已经是的版本”没有意义，
+	// 还会让“更新已就绪”角标无法清除。
 	if !updater.VersionNewer(info.Version, m.cfg.Version) {
 		return UpdateStatus{}, fmt.Errorf("update target %q is not newer than running version %q", info.Version, m.cfg.Version)
 	}

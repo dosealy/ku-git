@@ -35,8 +35,7 @@ const PANELS: PanelDef[] = [
  * tabset -> 布局里第一个 tabset（极端情况：用户把整个布局拖空）。
  *
  * 返回 null 表示原地处理完成。本布局没有 subLayout，永远不需要替换
- * 整个 Model（旧 border/subLayout 版本在 subLayout 外层标签被关时必须
- * 重建模型，那套逻辑已随 v12 布局移除）。
+ * 整个 Model。
  */
 export function showPanel(model: Model | null, tabId: string): Model | null {
     if (!model) return null;

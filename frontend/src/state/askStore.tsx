@@ -24,7 +24,7 @@ interface PendingAsk {
 }
 
 // 全局 Promise 化确认弹框 Provider：把同步回调式的 ConfirmDialog 包装成
-// `await ask(title, message)`，替代 window.confirm（原生浏览器弹框与应用
+// `await ask(title, message)`，避免使用 window.confirm（原生浏览器弹框与应用
 // 自定义弹框风格不一致）。同时只显示一个：新请求会取消旧请求。
 export function AskProvider({children}: {children: ReactNode}) {
     const [pending, setPending] = useState<PendingAsk | null>(null);

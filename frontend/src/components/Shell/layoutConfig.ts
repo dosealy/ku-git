@@ -3,7 +3,7 @@ import type {IJsonModel} from 'flexlayout-react';
 /**
  * 默认布局：三列主布局（SmartGit 式）。
  *
- * 根 row 水平方向（默认，不再设置 rootOrientationVertical），三个子 row
+ * 根 row 水平方向（默认，不设置 rootOrientationVertical），三个子 row
  * 方向自动与父交替（flexlayout RowNode.getOrientation = flip(parent)），
  * 因此左/中/右三列各自垂直排列：
  *
@@ -12,7 +12,7 @@ import type {IJsonModel} from 'flexlayout-react';
  *   ├── row(VERT) 中列:   变更/文件(上，同一 tabset 两个 tab) + 提交历史(下)
  *   └── row(VERT) 右列:   差异(上) + 提交详情(下)
  *
- * 为什么放弃 border/subLayout：这是 flexlayout 的三选一取舍。border 标签列
+ * 为什么不用 border/subLayout：这是 flexlayout 的三选一取舍。border 标签列
  * 能收起整列但内部 tab 只能层叠无法上下分割；subLayout 内部能自由分割但
  * 内部 tab 被锁死（canDockToLayout 拒绝跨 subLayout 移动）。只有"普通
  * row"两者兼得：七个 tab 全在主布局树里，任意拖拽（拖进左列、拖到中间、

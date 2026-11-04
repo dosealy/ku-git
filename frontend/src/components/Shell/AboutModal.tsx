@@ -1,7 +1,6 @@
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {CurrentVersion} from '../../../bindings/kugit/internal/service/reposervice';
-import {useLicenseStore} from '../../state/licenseStore';
 import {useUpdateStore} from '../../state/updateStore';
 import {UpdatePanel} from './UpdatePanel';
 
@@ -11,16 +10,11 @@ export function AboutModal({gitVersion, onClose}: {gitVersion: string; onClose: 
     // changelog 直接来自权威状态行，与角标/弹框看到的永远一致
     const info = useUpdateStore((s) => s.info);
     const refresh = useUpdateStore((s) => s.refresh);
-    const tier = useLicenseStore((s) => s.tier);
-    const enforce = useLicenseStore((s) => s.enforce);
     useEffect(() => {
         CurrentVersion().then(setVersion).catch(() => setVersion('dev'));
         // 打开关于页时同步一次状态行，保证与状态栏角标看到的一致
         void refresh();
     }, []);
-    const tierLabel = enforce
-        ? (tier === 'pro' ? t('about.tierPro') : t('about.tierCommunity'))
-        : t('about.tierPreview');
     return (
         <div className="modal-overlay">
             <div className="modal modal-about" onClick={(e) => e.stopPropagation()}>
@@ -28,7 +22,6 @@ export function AboutModal({gitVersion, onClose}: {gitVersion: string; onClose: 
                 <p>{t('app.tagline')}</p>
                 {version && <p>{t('about.version', {version})}</p>}
                 <p style={{marginTop: '0.5em', opacity: 0.7}}>{gitVersion}</p>
-                <p style={{opacity: 0.7}}>{tierLabel}</p>
                 <hr className="modal-divider" />
                 <UpdatePanel />
                 {info?.releaseNotes && (

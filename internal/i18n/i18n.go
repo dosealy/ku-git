@@ -37,7 +37,6 @@ import (
 //   - service.clone.busy      (orchestration layer)
 //   - service.commit.empty    (no staged changes to commit)
 //   - service.repo.not_open   (no repo is open yet)
-//   - service.license.invalid (license file malformed)
 type Code string
 
 // CodedError is the canonical way to surface a translatable business
@@ -144,41 +143,37 @@ type Catalog map[string]map[Code]string
 // translation.
 var Fallback = Catalog{
 	"en-US": {
-		"service.clone.busy":          "A clone is already running. Wait for it to finish or cancel it before starting a new one.",
-		"service.commit.empty":        "No changes are staged for commit. Stage at least one file first.",
+		"service.clone.busy":           "A clone is already running. Wait for it to finish or cancel it before starting a new one.",
+		"service.commit.empty":         "No changes are staged for commit. Stage at least one file first.",
 		"service.commit.message_empty": "Commit message is empty. Type a message and try again.",
-		"service.repo.not_open":       "No repository is open. Open or clone one first.",
-		"service.repo.already_open":   "A repository is already open. Close it before opening a new one.",
-		"service.repo.invalid":        "The selected path is not a valid git repository.",
-		"service.license.invalid":     "The license file is invalid or has been tampered with.",
-		"service.license.expired":     "Your license has expired. Please renew to continue using KuGit.",
-		"service.push.no_upstream":    "The current branch has no upstream. Set one with `git push -u <remote> <branch>` first.",
-		"service.pull.uncommitted":    "Uncommitted changes would be overwritten by the pull. Commit or stash them first.",
-		"service.stash.created":       "Stashed {count} files.",
-		"service.stash.applied":       "Applied stash@{0}: {name}.",
-		"service.stash.empty":         "No stash entries to apply.",
-		"service.worktree.exists":     "A worktree at that path already exists. Remove it or pick another branch.",
+		"service.repo.not_open":        "No repository is open. Open or clone one first.",
+		"service.repo.already_open":    "A repository is already open. Close it before opening a new one.",
+		"service.repo.invalid":         "The selected path is not a valid git repository.",
+		"service.push.no_upstream":     "The current branch has no upstream. Set one with `git push -u <remote> <branch>` first.",
+		"service.pull.uncommitted":     "Uncommitted changes would be overwritten by the pull. Commit or stash them first.",
+		"service.stash.created":        "Stashed {count} files.",
+		"service.stash.applied":        "Applied stash@{0}: {name}.",
+		"service.stash.empty":          "No stash entries to apply.",
+		"service.worktree.exists":      "A worktree at that path already exists. Remove it or pick another branch.",
 		"service.credential.cancelled": "Authentication was cancelled.",
 		"service.update.check_failed":  "Could not reach the update server. Check your network and try again later.",
 		// Test-only entry; not surfaced in production but kept here so
 		// the deterministic-order test has a target to substitute into.
-		"service.test.two_params":     "test {a} {b}",
+		"service.test.two_params": "test {a} {b}",
 	},
 	"zh-CN": {
-		"service.clone.busy":          "已有克隆任务在进行中，请等待完成或先取消再开始新任务。",
-		"service.commit.empty":        "没有已暂存的变更，无法提交。请先暂存至少一个文件。",
+		"service.clone.busy":           "已有克隆任务在进行中，请等待完成或先取消再开始新任务。",
+		"service.commit.empty":         "没有已暂存的变更，无法提交。请先暂存至少一个文件。",
 		"service.commit.message_empty": "提交信息不能为空，请填写后重试。",
-		"service.repo.not_open":       "尚未打开任何仓库，请先打开或克隆一个。",
-		"service.repo.already_open":   "已有一个打开的仓库，请先关闭再打开新的。",
-		"service.repo.invalid":        "所选路径不是一个有效的 Git 仓库。",
-		"service.license.invalid":     "授权文件无效或已被篡改。",
-		"service.license.expired":     "授权已过期，请续费后继续使用 KuGit。",
-		"service.push.no_upstream":    "当前分支没有上游，请先用 `git push -u <remote> <branch>` 设置。",
-		"service.pull.uncommitted":    "当前有未提交的变更会被覆盖，请先提交或暂存。",
-		"service.stash.created":       "已暂存 {count} 个文件。",
-		"service.stash.applied":       "已应用 stash@{0}：{name}。",
-		"service.stash.empty":         "暂存列表为空，没有可应用的内容。",
-		"service.worktree.exists":     "该路径下已存在 worktree，请删除或选择其他分支。",
+		"service.repo.not_open":        "尚未打开任何仓库，请先打开或克隆一个。",
+		"service.repo.already_open":    "已有一个打开的仓库，请先关闭再打开新的。",
+		"service.repo.invalid":         "所选路径不是一个有效的 Git 仓库。",
+		"service.push.no_upstream":     "当前分支没有上游，请先用 `git push -u <remote> <branch>` 设置。",
+		"service.pull.uncommitted":     "当前有未提交的变更会被覆盖，请先提交或暂存。",
+		"service.stash.created":        "已暂存 {count} 个文件。",
+		"service.stash.applied":        "已应用 stash@{0}：{name}。",
+		"service.stash.empty":          "暂存列表为空，没有可应用的内容。",
+		"service.worktree.exists":      "该路径下已存在 worktree，请删除或选择其他分支。",
 		"service.credential.cancelled": "已取消身份验证。",
 		"service.update.check_failed":  "无法连接更新服务器，请检查网络后重试。",
 	},

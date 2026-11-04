@@ -23,7 +23,6 @@ import (
 	"kugit/internal/gitmodel"
 	"kugit/internal/graph"
 	"kugit/internal/i18n"
-	"kugit/internal/license"
 	"kugit/internal/watcher"
 )
 
@@ -100,11 +99,6 @@ type RepoService struct {
 	userOpDir    string
 	userOpDoneAt time.Time
 
-	// licMgr provides feature-gating for free/pro tiers. Currently in
-	// preview mode (license.Enforce = false) — all features available.
-	// See internal/license/license.go for the activation flow.
-	licMgr *license.Manager
-
 	// updater is the self-update binding state. Initialised in
 	// main.go via RepoService.InitUpdater; nil if not initialised
 	// (e.g. unit tests).
@@ -121,9 +115,9 @@ type emitJob struct {
 }
 
 // emitQueueSize bounds pending events. A large `git fetch --progress` can
-// produce tens of thousands of progress lines; without a bound (and with
-// the old per-event goroutine design) that's tens of thousands of
-// goroutines at once if EventsEmit stalls while the frontend is busy.
+// produce tens of thousands of progress lines; an unbounded queue (or one
+// goroutine per event) would hold tens of thousands of payloads at once if
+// EventsEmit stalls while the frontend is busy.
 const emitQueueSize = 256
 
 // statusPollIntervalDefault is the production cadence of the status
@@ -151,16 +145,6 @@ func NewRepoService(runner *gitcli.Runner) *RepoService {
 		windowIsMinimised:  func() bool { return false },
 	}
 
-	// License manager: persists key alongside appstate in the OS config dir.
-	// Currently in preview mode — all features available. To start gating,
-	// set license.Enforce = true in main.go (or via a future build tag).
-	configDir := os.Getenv("KUGIT_CONFIG_DIR")
-	if configDir == "" {
-		if defaultDir, err := os.UserConfigDir(); err == nil {
-			configDir = filepath.Join(defaultDir, "kugit")
-		}
-	}
-	s.licMgr = license.NewManager(configDir)
 	// Stream every git invocation's stdout/stderr/err to the frontend so the
 	// Output panel can show it. We attach the hook here (rather than in
 	// each semantic method) so adding new gitcli calls keeps working.
@@ -895,7 +879,7 @@ func (s *RepoService) DeleteCredential(protocol, host string) error {
 
 // --- SSH 密钥管理 ---
 //
-// V1 提供只读列出、生成新密钥与读取公钥。私钥永远不进入前端。
+// 提供只读列出、生成新密钥与读取公钥。私钥永远不进入前端。
 
 // SSHKeyInfo 是 ~/.ssh 下一个密钥对的信息（基于 .pub 文件解析）。
 type SSHKeyInfo struct {
@@ -1900,16 +1884,35 @@ func (s *RepoService) DeleteRemoteTag(repoPath, remote, name string) error {
 	})
 }
 
-// FetchTags downloads all tags from every remote and returns the refreshed
-// tag list.
-func (s *RepoService) FetchTags(repoPath string) ([]TagInfo, error) {
+// FetchTagsResult is the outcome of FetchTags: the refreshed tag list and the
+// names of local tags that were left untouched because the remote has a tag
+// with the same name pointing to a different object.
+type FetchTagsResult struct {
+	Tags     []TagInfo `json:"tags"`
+	Rejected []string  `json:"rejected"`
+}
+
+// FetchTags downloads all tags from every remote. With force, remote tags
+// replace local tags of the same name; without it, such conflicting tags are
+// reported in Rejected and kept as they are.
+func (s *RepoService) FetchTags(repoPath string, force bool) (*FetchTagsResult, error) {
+	var rejected []string
 	err := s.withAuthRetry(func() error {
-		return s.runner.FetchTags(context.Background(), repoPath, func(line string) { s.emitProgress("fetch", line) })
+		var fetchErr error
+		rejected, fetchErr = s.runner.FetchTags(context.Background(), repoPath, force, func(line string) { s.emitProgress("fetch", line) })
+		return fetchErr
 	})
 	if err != nil {
 		return nil, err
 	}
-	return s.ListTags(repoPath)
+	tags, err := s.ListTags(repoPath)
+	if err != nil {
+		return nil, err
+	}
+	if rejected == nil {
+		rejected = []string{}
+	}
+	return &FetchTagsResult{Tags: tags, Rejected: rejected}, nil
 }
 
 // PushAllTags pushes every local tag to the named remote.
@@ -1949,7 +1952,7 @@ func (s *RepoService) RemoveRemote(repoPath, name string) ([]gitcli.Remote, erro
 	return s.ListRemotes(repoPath)
 }
 
-// --- Commit graph (M6: virtualized — topology and rich metadata are
+// --- Commit graph (virtualized — topology and rich metadata are
 // fetched separately so the frontend can virtualize the row list and only
 // pay for metadata within the visible viewport) ---
 
@@ -1990,6 +1993,12 @@ func (s *RepoService) ListRefDecorations(repoPath string) ([]gitcli.Decoration, 
 	return s.runner.ListDecorations(context.Background(), repoPath)
 }
 
+// SearchCommits returns the SHAs of commits whose message or author contains
+// query (case-insensitive, plain text), searched over the whole history.
+func (s *RepoService) SearchCommits(repoPath, query string) ([]string, error) {
+	return s.runner.SearchCommits(context.Background(), repoPath, query)
+}
+
 // CommitsBySHA fetches rich metadata (author/date/subject/body) for exactly
 // the given shas, in the given order — call this with only the currently
 // visible rows' shas (plus a small overscan) as the user scrolls, not the
@@ -2002,35 +2011,4 @@ func (s *RepoService) CommitsBySHA(repoPath string, shas []string) ([]gitmodel.C
 // stats, for the commit detail panel.
 func (s *RepoService) CommitDetail(repoPath, sha string) (*gitmodel.CommitDetail, error) {
 	return s.runner.CommitDetail(context.Background(), repoPath, sha)
-}
-
-// --- License & feature gating ---
-//
-// These methods expose the license manager to the frontend. Currently in
-// preview mode (license.Enforce = false): all features return true. When
-// the product is ready to monetize, set license.Enforce = true in main.go
-// and call SetPublicKey with the server's Ed25519 public key. The
-// frontend calls GetFeatureFlags once on startup and caches the result.
-
-// GetFeatureFlags returns the current license tier and which features are
-// available. The frontend calls this on startup and uses the result to
-// gate Pro-only UI elements.
-func (s *RepoService) GetFeatureFlags() (license.FeatureFlags, error) {
-	return s.licMgr.GetFeatureFlags(), nil
-}
-
-// ActivateLicense verifies a license key and upgrades the tier if valid.
-// Returns the decoded license info on success. Currently returns
-// ErrActivationDisabled until a public key is configured via SetPublicKey.
-func (s *RepoService) ActivateLicense(key string) (license.License, error) {
-	lic, err := s.licMgr.ActivateLicense(key)
-	if err != nil {
-		return license.License{}, err
-	}
-	return *lic, nil
-}
-
-// GetLicenseTier returns the current license tier ("free" or "pro").
-func (s *RepoService) GetLicenseTier() string {
-	return string(s.licMgr.Tier())
 }

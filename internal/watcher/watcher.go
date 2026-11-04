@@ -32,8 +32,8 @@ func Watch(repoPath string, onChange func(repoPath string)) (stop func(), err er
 	gitDir := filepath.Join(repoPath, ".git")
 	// Non-recursive: covers HEAD/index/MERGE_HEAD directly in .git, and the
 	// common case of a branch being created/switched/deleted. Doesn't watch
-	// arbitrarily nested refs/heads/<slashed>/<names> — an acceptable MVP
-	// limitation noted in the project plan.
+	// arbitrarily nested refs/heads/<slashed>/<names> (known
+	// limitation).
 	for _, dir := range []string{gitDir, filepath.Join(gitDir, "refs", "heads"), filepath.Join(gitDir, "refs", "remotes")} {
 		_ = fsw.Add(dir) // best-effort: refs/remotes etc. may not exist yet
 	}

@@ -18,7 +18,7 @@ export function resolveInitialTheme(): Theme {
 }
 
 // color-scheme 让 Chromium 用对应模式渲染滚动条、表单控件等原生外观。
-// v3 移除了 WindowSetDarkTheme/WindowSetLightTheme 运行时 API，
+// Wails v3 没有 WindowSetDarkTheme/WindowSetLightTheme 运行时 API，
 // 原生标题栏通过 App 服务的 DWM 调用（SetDarkTitleBar）同步。
 export function applyTheme(theme: Theme) {
     document.documentElement.setAttribute('data-theme', theme);

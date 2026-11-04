@@ -59,8 +59,8 @@ export const useActiveRepoStore = create<ActiveRepoState>((set) => ({
     setActiveRepo: (path, summary) => {
         useBranchTreeStore.getState().setSelectedBranch(null);
         // 提交图的选中 SHA 也必须在切仓库时清掉：CommitDetailPanel 的
-        // effect 以 [repoPath, selectedSHA] 为依赖，留着上一个仓库的
-        // SHA 会在新仓库里查一个它压根没有的提交，报 "fatal: bad
+        // effect 以 [repoPath, selectedSHA] 为依赖，残留的旧 SHA
+        // 会在新仓库里查一个它没有的提交，报 "fatal: bad
         // object <sha>"。setSelectedSHA(null) 顺带清 selectedCommitFile，
         // 但那个字段下面这行 set() 也会覆盖，不冲突。
         useCommitGraphStore.getState().setSelectedSHA(null);

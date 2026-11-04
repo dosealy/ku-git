@@ -11,7 +11,7 @@ interface Props {
 
 // 检出历史提交的确认弹窗。直接检出会进入分离 HEAD 状态——
 // 在此状态下的提交不属于任何分支，切换分支后可能丢失。
-// �推荐"创建新分支再检出"，也允许用户直接检出。
+// 推荐"创建新分支再检出"，也允许用户直接检出。
 export function CheckoutConfirmDialog({sha, subject, onClose, onDetached, onCreateBranch}: Props) {
     const {t} = useTranslation();
     const [branchName, setBranchName] = useState('');

@@ -719,15 +719,77 @@ func TestRepoServiceRemoteTags(t *testing.T) {
 			t.Fatalf("git %v failed: %v\n%s", args, err, out)
 		}
 	}
-	tags, err = svc.FetchTags(dir)
+	res, err := svc.FetchTags(dir, false)
 	if err != nil {
 		t.Fatalf("FetchTags() error = %v", err)
 	}
-	if !hasTag(tags, "from-server") {
-		t.Errorf("FetchTags() did not bring 'from-server': %+v", tags)
+	if !hasTag(res.Tags, "from-server") {
+		t.Errorf("FetchTags() did not bring 'from-server': %+v", res.Tags)
 	}
-	if !hasTag(tags, "local-only") {
-		t.Errorf("FetchTags() dropped the local-only tag: %+v", tags)
+	if !hasTag(res.Tags, "local-only") {
+		t.Errorf("FetchTags() dropped the local-only tag: %+v", res.Tags)
+	}
+	if res.Rejected == nil || len(res.Rejected) != 0 {
+		t.Errorf("FetchTags() Rejected = %#v, want empty non-nil", res.Rejected)
+	}
+
+	// A tag with the same name but a different target on the remote is not
+	// overwritten: it is reported in Rejected, the other new tags still arrive,
+	// and the local tag stays where it was until a forced fetch.
+	revParse := func(d, ref string) string {
+		t.Helper()
+		cmd := exec.Command("git", "rev-parse", ref)
+		cmd.Dir = d
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git rev-parse %s failed: %v\n%s", ref, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	runIn := func(d string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = d
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, out)
+		}
+	}
+	run("tag", "moved") // local HEAD
+	localMoved := revParse(dir, "refs/tags/moved^{commit}")
+	runIn(other, "tag", "moved") // other's HEAD ("side"), a different commit
+	runIn(other, "tag", "fresh")
+	runIn(other, "push", "origin", "refs/tags/moved", "refs/tags/fresh")
+	remoteMoved := revParse(other, "refs/tags/moved^{commit}")
+	if localMoved == remoteMoved {
+		t.Fatal("test setup: local and remote 'moved' tags must differ")
+	}
+
+	res, err = svc.FetchTags(dir, false)
+	if err != nil {
+		t.Fatalf("FetchTags() with a conflicting tag error = %v", err)
+	}
+	if len(res.Rejected) != 1 || res.Rejected[0] != "moved" {
+		t.Errorf("FetchTags() Rejected = %v, want [moved]", res.Rejected)
+	}
+	if !hasTag(res.Tags, "fresh") {
+		t.Errorf("FetchTags() skipped the non-conflicting tag 'fresh': %+v", res.Tags)
+	}
+	if got := revParse(dir, "refs/tags/moved^{commit}"); got != localMoved {
+		t.Errorf("unforced FetchTags() moved local tag 'moved' to %s", got)
+	}
+
+	res, err = svc.FetchTags(dir, true)
+	if err != nil {
+		t.Fatalf("FetchTags(force) error = %v", err)
+	}
+	if len(res.Rejected) != 0 {
+		t.Errorf("FetchTags(force) Rejected = %v, want none", res.Rejected)
+	}
+	if got := revParse(dir, "refs/tags/moved^{commit}"); got != remoteMoved {
+		t.Errorf("FetchTags(force) local 'moved' = %s, want remote %s", got, remoteMoved)
+	}
+	if !hasTag(res.Tags, "local-only") {
+		t.Errorf("FetchTags(force) dropped the local-only tag: %+v", res.Tags)
 	}
 }
 

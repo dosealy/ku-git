@@ -32,19 +32,17 @@ func initBranchTestRepo(t *testing.T) string {
 	return dir
 }
 
-// Regression test: the HEAD column in `for-each-ref --format=...%(HEAD)` is a
-// meaningful single space for every non-current branch. A prior version of
-// ListLocalBranches ran strings.TrimSpace over the whole command output
-// before splitting into lines, which ate that trailing "\t \n" off the last
-// record — silently dropping the alphabetically-last branch whenever it
-// wasn't the currently checked-out one.
+// The HEAD column in `for-each-ref --format=...%(HEAD)` is a meaningful
+// single space for every non-current branch. ListLocalBranches must keep the
+// alphabetically-last branch even when it isn't the checked-out one (its
+// trailing "\t \n" must not be trimmed away).
 func TestListLocalBranchesLastAlphabeticalNotHead(t *testing.T) {
 	dir := initBranchTestRepo(t)
 	r := NewRunner("")
 	ctx := context.Background()
 
-	// "zzz-last" sorts after "main" and is not HEAD — exactly the case that
-	// tripped the bug.
+	// "zzz-last" sorts after "main" and is not HEAD: the last record carries
+	// the blank HEAD column.
 	if _, err := r.Run(ctx, dir, "branch", "zzz-last"); err != nil {
 		t.Fatalf("git branch zzz-last failed: %v", err)
 	}
@@ -98,11 +96,9 @@ func TestListLocalBranchesMarksHead(t *testing.T) {
 	}
 }
 
-// Regression test: git's %(refname:short) format abbreviates
-// "refs/remotes/origin/HEAD" down to just "origin" (no "/HEAD" suffix
-// survives), so a filter written against the short form never matches it —
-// letting a fake "origin" branch entry leak into the list. The fix reads
-// %(refname) (full) and strips the "refs/remotes/" prefix itself instead.
+// git's %(refname:short) abbreviates "refs/remotes/origin/HEAD" down to just
+// "origin" (no "/HEAD" suffix), so the symbolic HEAD ref must be detected via
+// the full refname; no fake "origin" branch entry may appear in the list.
 func TestListRemoteTrackingBranchesExcludesHeadRef(t *testing.T) {
 	dir := initBranchTestRepo(t)
 	r := NewRunner("")

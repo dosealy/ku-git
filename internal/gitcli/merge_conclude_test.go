@@ -47,7 +47,7 @@ func initCherryPickTestRepo(t *testing.T) string {
 	return dir
 }
 
-// 核心回归：全部冲突用「我方」解决后，写入内容与 HEAD 完全一致，
+// 全部冲突用「我方」解决后，写入内容与 HEAD 完全一致，
 // git status 里不再有任何条目（暂存区"看起来是空的"），但 MERGE_HEAD
 // 还在——必须能提交一个与 HEAD 同树的合并提交来结束合并。UI 的提交
 // 按钮依赖这一事实（否则用户会被卡死在"合并中"只剩 Abort 可点）。

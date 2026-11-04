@@ -148,17 +148,15 @@ func (r *Runner) ResolveConflictContent(ctx context.Context, dir, path, content 
 	return nil
 }
 
-// OpenMergeTool 移至 mergetool.go（工具选择/探测/等待逻辑自成一体）。
-
 // FileHistory 是"文件历史"面板的一行：提交元数据 + 该提交对此文件
 // 的增删行数，来自 `git log --follow --numstat -- <path>`。
 type FileHistoryEntry struct {
-	SHA         string `json:"sha"`
-	Author      string `json:"author"`
-	Date        string `json:"date"`
-	Subject     string `json:"subject"`
-	Additions   int    `json:"additions"`
-	Deletions   int    `json:"deletions"`
+	SHA       string `json:"sha"`
+	Author    string `json:"author"`
+	Date      string `json:"date"`
+	Subject   string `json:"subject"`
+	Additions int    `json:"additions"`
+	Deletions int    `json:"deletions"`
 }
 
 // FileHistory walks the history of one file (following renames), newest

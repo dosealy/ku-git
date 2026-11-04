@@ -198,6 +198,44 @@ export class EnvironmentInfo {
 }
 
 /**
+ * FetchTagsResult is the outcome of FetchTags: the refreshed tag list and the
+ * names of local tags that were left untouched because the remote has a tag
+ * with the same name pointing to a different object.
+ */
+export class FetchTagsResult {
+    "tags": TagInfo[];
+    "rejected": string[];
+
+    /** Creates a new FetchTagsResult instance. */
+    constructor($$source: Partial<FetchTagsResult> = {}) {
+        if (!("tags" in $$source)) {
+            this["tags"] = [];
+        }
+        if (!("rejected" in $$source)) {
+            this["rejected"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FetchTagsResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): FetchTagsResult {
+        const $$createField0_0 = $$createType6;
+        const $$createField1_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tags" in $$parsedSource) {
+            $$parsedSource["tags"] = $$createField0_0($$parsedSource["tags"]);
+        }
+        if ("rejected" in $$parsedSource) {
+            $$parsedSource["rejected"] = $$createField1_0($$parsedSource["rejected"]);
+        }
+        return new FetchTagsResult($$parsedSource as Partial<FetchTagsResult>);
+    }
+}
+
+/**
  * Heartbeat is the lightweight presence ping the frontend sends every
  * 60s. We don't enforce a counter here — the publish server aggregates.
  * We do extract the version so server-side dashboards can split by
@@ -310,8 +348,8 @@ export class LocalBranchInfo {
 
 /**
  * PlatformInfo reports the real OS/arch of the running build so the
- * frontend's heartbeat carries accurate values instead of a hardcoded
- * "windows/amd64" (which skews telemetry once arm64 / other builds ship).
+ * frontend's heartbeat carries accurate values rather than a hardcoded
+ * platform (which would skew telemetry across arm64 / other builds).
  */
 export class PlatformInfo {
     "os": string;
@@ -533,7 +571,7 @@ export class UpdateCheckResult {
      * Creates a new UpdateCheckResult instance from a string or object.
      */
     static createFrom($$source: any = {}): UpdateCheckResult {
-        const $$createField3_0 = $$createType6;
+        const $$createField3_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("info" in $$parsedSource) {
             $$parsedSource["info"] = $$createField3_0($$parsedSource["info"]);
@@ -602,7 +640,7 @@ export class UpdateStatus {
      * Creates a new UpdateStatus instance from a string or object.
      */
     static createFrom($$source: any = {}): UpdateStatus {
-        const $$createField7_0 = $$createType6;
+        const $$createField7_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("info" in $$parsedSource) {
             $$parsedSource["info"] = $$createField7_0($$parsedSource["info"]);
@@ -648,5 +686,7 @@ const $$createType1 = $Create.Nullable($$createType0);
 const $$createType2 = LocalBranchInfo.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = updater$0.UpdateInfo.createFrom;
-const $$createType6 = $Create.Nullable($$createType5);
+const $$createType5 = TagInfo.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = updater$0.UpdateInfo.createFrom;
+const $$createType8 = $Create.Nullable($$createType7);

@@ -46,9 +46,8 @@ function loadModel(): Model {
     const stored = localStorage.getItem(LAYOUT_STORAGE_KEY);
     if (stored) {
         try {
-            // The storage key is bumped whenever the default layout's structure
-            // changes, so stale shapes never reach this branch. If the JSON is
-            // somehow still invalid, fall through to the default layout below.
+            // The storage key is versioned with the default layout's structure,
+            // so stale shapes are never read back.
             return Model.fromJson(JSON.parse(stored));
         } catch {
             // fall through to default layout if the stored shape is invalid
@@ -64,11 +63,8 @@ function loadModel(): Model {
 // path (not setName directly) so flexlayout's reducer fires and the
 // change is reflected in any subsequent toJson() / persistence cycle.
 //
-// Migration note: this also handles the v13 → v14 transition where tab
-// `name` values were hardcoded Chinese strings instead of i18n keys. For
-// any tab whose current name is a known component → key mapping, we
-// resolve the key and translate fresh; if the name isn't recognised
-// (e.g. a user-renamed tab) we leave it alone.
+// Each tab's name is derived from its component's i18n key; tabs whose
+// component has no registered key are left alone.
 function relocalizeTabNames(model: Model): void {
     const visit = (node: Node) => {
         if (node.getType() === 'tab') {

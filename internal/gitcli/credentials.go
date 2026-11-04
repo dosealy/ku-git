@@ -95,8 +95,7 @@ func saveCredentialsWrite(store credentialStore) error {
 }
 
 // entryMatches reports whether entry answers a query for
-// protocol+host. An entry without protocol matches any protocol
-// (forward-compatible with e.g. a store written by an older version).
+// protocol+host. An entry without protocol matches any protocol.
 func entryMatches(e CredentialEntry, protocol, host string) bool {
 	if e.Host != host {
 		return false
@@ -255,9 +254,8 @@ func RunCredentialHelper(op string) error {
 			return err
 		}
 		if ok {
-			// Guard against a legacy store entry (written before
-			// SaveCredential rejected control chars) smuggling extra
-			// protocol lines back to git.
+			// Guard against a stored entry containing control chars
+			// smuggling extra protocol lines back to git.
 			if strings.ContainsAny(username, "\x00\n\r") || strings.ContainsAny(password, "\x00\n\r") {
 				return fmt.Errorf("stored credential contains invalid control characters; rejected")
 			}

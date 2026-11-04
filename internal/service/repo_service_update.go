@@ -171,8 +171,8 @@ func (s *RepoService) UpdateBaseURL() string {
 }
 
 // PlatformInfo reports the real OS/arch of the running build so the
-// frontend's heartbeat carries accurate values instead of a hardcoded
-// "windows/amd64" (which skews telemetry once arm64 / other builds ship).
+// frontend's heartbeat carries accurate values rather than a hardcoded
+// platform (which would skew telemetry across arm64 / other builds).
 type PlatformInfo struct {
 	OS   string `json:"os"`
 	Arch string `json:"arch"`

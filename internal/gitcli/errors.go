@@ -66,8 +66,8 @@ func (e *GitError) Is(target error) bool {
 func newGitError(args []string, exitCode int, stderr string) *GitError {
 	cat := categorize(stderr)
 	return &GitError{
-		// 不含 "git" 前缀：Error() 自己加。曾经两边都加过一次，
-		// 报错就变成了 "git git mergetool ..."。
+		// 不含 "git" 前缀：Error() 自己加，否则报错会变成
+		// "git git mergetool ..."。
 		Command:  args,
 		ExitCode: exitCode,
 		Stderr:   stderr,

@@ -113,10 +113,7 @@
   },
   "about": {
     "title": "关于 KuGit",
-    "version": "版本 {{version}}",
-    "tierPro": "专业版",
-    "tierCommunity": "社区版",
-    "tierPreview": "社区版（预览模式 — 全功能可用）"
+    "version": "版本 {{version}}"
   },
   "update": {
     "check": "检查更新",
@@ -501,6 +498,9 @@
     "branchNamePlaceholder": "如 feature/login",
     "createBranchHint": "将从当前 HEAD 创建新分支",
     "fetchTags": "获取远程标签",
+    "tagConflictTitle": "标签与远程冲突",
+    "tagConflictMessage": "以下本地标签与远程同名标签指向不同的提交，已保持不变：{{tags}}。其余标签已正常获取。是否用远程的版本覆盖这些本地标签？本地标签原来指向的提交本身不会丢失，但标签会改为指向远程的提交。",
+    "tagConflictOverwrite": "用远程覆盖本地",
     "fetchedTags": "已从远程获取标签",
     "deleteRemoteTagMenu": "删除远程标签…",
     "deleteRemoteTagPickTitle": "从哪个远程删除标签 {{tag}}？",
@@ -518,11 +518,10 @@
       "noCommits": "没有提交记录"
     },
     "filter": {
-      "placeholder": "搜索提交（主题 / 作者 / SHA）",
-      "authorOnlyTitle": "只按作者匹配",
-      "authorOnly": "仅作者",
+      "placeholder": "搜索提交（主题 / 正文 / 作者 / SHA / 分支或标签名）",
       "clear": "清除",
-      "noMatch": "没有匹配「{{query}}」的提交（仅搜索已加载部分，可下拉加载更多历史）"
+      "noMatch": "没有匹配「{{query}}」的提交",
+      "searching": "搜索中…"
     },
     "compare": {
       "baseChipTitle": "比较基准：右键另一个提交与之比较",

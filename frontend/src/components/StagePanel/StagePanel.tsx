@@ -156,8 +156,8 @@ export function StagePanel() {
 
     // Prune the selection to the *visible* list: rows hidden by the folder
     // filter must not stay selected, or a "stage selected" would silently
-    // act on files the user cannot currently see. Same reasoning as the
-    // pre-filter pruning of rows that vanished from a fresh status.
+    // act on files the user cannot currently see. Rows that vanished from a
+    // fresh status are dropped for the same reason.
     useEffect(() => {
         if (!status) return;
         const valid = new Set(entries.map((e) => e.path));

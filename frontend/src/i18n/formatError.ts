@@ -18,8 +18,7 @@
 //   4. If not, return the raw message so we don't lose information
 //      (e.g. a stray stderr dump from a future code path).
 //
-// We also accept plain string error codes for backward-compatibility
-// with earlier API surfaces that didn't go through CodedError.
+// We also accept plain string error codes that didn't go through CodedError.
 
 import i18n from './index'
 
@@ -43,8 +42,8 @@ type ErrorLike = {
 }
 
 // gitKey pulls the i18n key out of whatever shape the Wails error
-// arrived in. We support both our new CodedError (Go .Error() returns
-// the Code) and the legacy GitError (whose .Error() embeds the key in
+// arrived in. We support both CodedError (Go .Error() returns
+// the Code) and GitError (whose .Error() embeds the key in
 // parentheses). The key is the most specific identifier we have, so
 // we trust it first.
 const DOTTED_CODE_RE = /^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+$/i

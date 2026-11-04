@@ -58,12 +58,11 @@ export function MenuBar({gitVersion}: {gitVersion: string}) {
     const setModel = useLayoutStore((s) => s.setModel);
     const menuBarRef = useRef<HTMLDivElement>(null);
 
-    // A click on the menu bar strip itself never reaches us from *outside*
-    // the strip: the dropdown-close handler on .menu-bar only sees clicks
-    // that bubble up through it, so clicking a panel body or blank canvas
-    // left the menu open forever. Instead, while a menu is open, watch for
-    // pointerdown anywhere in the window and close unless the press landed
-    // inside the menu bar (its own handlers then manage toggling).
+    // The close handler on .menu-bar only sees clicks that bubble through
+    // the strip, so clicks on a panel body or blank canvas would never close
+    // an open menu. While a menu is open, watch for pointerdown anywhere in
+    // the window and close unless the press landed inside the menu bar (its
+    // own handlers then manage toggling).
     // pointerdown (not click) fires before any item's onClick, so an item
     // click still runs its action instead of being dismissed early.
     useEffect(() => {

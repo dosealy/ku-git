@@ -2,6 +2,8 @@ package gitcli
 
 import (
 	"context"
+	"errors"
+	"regexp"
 	"strings"
 
 	"kugit/internal/i18n"
@@ -114,15 +116,48 @@ func (r *Runner) DeleteRemoteTag(ctx context.Context, dir, remote, name string, 
 	return err
 }
 
+// clobberRejectRe matches the per-tag line git prints when a fetched tag has
+// the same name as a local tag but points to a different object:
+//
+//	! [rejected]        v1.0 -> v1.0  (would clobber existing tag)
+var clobberRejectRe = regexp.MustCompile(`\[rejected\]\s+(\S+)\s+->\s+\S+\s+\(would clobber existing tag\)`)
+
 // FetchTags downloads every tag from all remotes (`git fetch --all --tags`).
 // A plain fetch only auto-follows tags that point into the history it brings
 // in, so tags on other commits (or created on the server afterwards) are
-// missed. No --prune-tags and no --force: local-only tags are never removed,
-// and a tag that moved on the remote is reported as rejected instead of being
-// silently overwritten.
-func (r *Runner) FetchTags(ctx context.Context, dir string, onLine func(string)) error {
-	_, err := r.RunAsUserWithProgress(ctx, dir, onLine, "fetch", "--all", "--tags", "--progress")
-	return err
+// missed. There is no --prune-tags, so local-only tags are never removed.
+//
+// Without force, a tag that exists locally but points to a different object
+// on the remote is not overwritten: git still downloads every other tag, exits
+// non-zero, and the conflicting tag names are returned in rejected (err is
+// nil when those rejections are the only failure). With force the remote
+// version replaces the local tag.
+func (r *Runner) FetchTags(ctx context.Context, dir string, force bool, onLine func(string)) (rejected []string, err error) {
+	args := []string{"fetch", "--all", "--tags", "--progress"}
+	if force {
+		args = append(args, "--force")
+	}
+	_, err = r.RunAsUserWithProgress(ctx, dir, onLine, args...)
+	rejected = []string{}
+	if err == nil {
+		return rejected, nil
+	}
+	var gitErr *GitError
+	if !errors.As(err, &gitErr) {
+		return rejected, err
+	}
+	seen := map[string]struct{}{}
+	for _, m := range clobberRejectRe.FindAllStringSubmatch(gitErr.Stderr, -1) {
+		if _, dup := seen[m[1]]; dup {
+			continue
+		}
+		seen[m[1]] = struct{}{}
+		rejected = append(rejected, m[1])
+	}
+	if len(rejected) > 0 {
+		return rejected, nil
+	}
+	return rejected, err
 }
 
 // PushAllTags pushes every local tag to the given remote (`git push <remote> --tags`).

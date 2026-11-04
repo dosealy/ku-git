@@ -48,6 +48,43 @@ func (r *Runner) RevListTopology(ctx context.Context, dir string, maxCount int) 
 	return nodes, nil
 }
 
+// maxSearchResults caps how many matching commits SearchCommits returns, so a
+// one-letter query on a huge repo can't ship a six-figure SHA list over IPC.
+const maxSearchResults = 5000
+
+// SearchCommits returns the SHAs (newest first, de-duplicated) of commits
+// reachable from any ref whose message (subject or body) or author (name or
+// email) contains query, case-insensitively and as a plain string, not a
+// regex. git does the matching, so it covers the whole history instead of
+// just the rows the UI has loaded details for.
+//
+// --grep and --author are ANDed when given together, so they run as two
+// separate git calls and the results are merged. The pattern is attached to
+// its flag with "=", so a query starting with "-" can never be read as an
+// option.
+func (r *Runner) SearchCommits(ctx context.Context, dir, query string) ([]string, error) {
+	if query == "" || strings.ContainsAny(query, "\x00\r\n") {
+		return []string{}, nil
+	}
+	seen := map[string]struct{}{}
+	out := []string{}
+	for _, flag := range []string{"--grep=", "--author="} {
+		res, err := r.Run(ctx, dir, "log", "--all", "--fixed-strings", "--regexp-ignore-case",
+			"--format=%H", "--max-count="+strconv.Itoa(maxSearchResults), flag+query)
+		if err != nil {
+			return nil, err
+		}
+		for _, sha := range strings.Fields(string(res.Stdout)) {
+			if _, dup := seen[sha]; dup {
+				continue
+			}
+			seen[sha] = struct{}{}
+			out = append(out, sha)
+		}
+	}
+	return out, nil
+}
+
 // unitSep/recordSep delimit fields/records in the --format output below.
 // Control characters, so they can't collide with ordinary commit message text.
 const (

@@ -154,6 +154,8 @@ export function BranchTreePanel() {
     const [deleteRemoteTagPick, setDeleteRemoteTagPick] = useState<string | null>(null);
     const [deleteRemoteTagConfirm, setDeleteRemoteTagConfirm] = useState<{remote: string; tag: string} | null>(null);
     const [fetchingTags, setFetchingTags] = useState(false);
+    // 获取标签时与远程冲突（同名不同提交）的本地标签名；null = 不显示确认框。
+    const [tagFetchConflicts, setTagFetchConflicts] = useState<string[] | null>(null);
 
     const toggleCollapse = (key: string) => {
         setCollapsed((prev) => {
@@ -291,9 +293,8 @@ export function BranchTreePanel() {
         }
     };
 
-    // 把当前分支变基到所选分支。冲突时 git 会停在中途——错误信息里
-    // 通常带解决指引；这里提示用户可用命令行处理（界面化的冲突
-    // 解决是后续工作）。
+    // 把当前分支变基到所选分支。冲突时 git 会停在中途，错误信息里
+    // 通常带解决指引，经 toast 展示。
     const rebaseBranch = async () => {
         if (!repoPath || !rebaseConfirm) return;
         const branch = rebaseConfirm;
@@ -559,7 +560,7 @@ export function BranchTreePanel() {
     };
 
     // 通用推送：和 Toolbar 的 runNetworkOp 类似，但接收任意 remote /
-    // branch 参数，并在完成后 bumbRefresh 让 ahead/behind 立刻更新。
+    // branch 参数，并在完成后 bumpRefresh 让 ahead/behind 立刻更新。
     // 失败（如远端有新提交被拒绝）用 toast 提示，分支树保持原样。
     const runPush = async (op: string, localBranch: string, remote: string, remoteBranch: string) => {
         if (!repoPath) return;
@@ -621,15 +622,21 @@ export function BranchTreePanel() {
         }
     };
 
-    // 从所有远程获取标签（git fetch --all --tags）：不删除本地标签，
-    // 与远程同名但指向不同的标签会被 git 拒绝并通过 toast 提示。
-    const fetchRemoteTags = async () => {
+    // 从所有远程获取标签（git fetch --all --tags）：不删除本地标签。
+    // 与远程同名但指向不同提交的标签默认不覆盖，列出来让用户确认后再
+    // 用远程版本强制覆盖（force）。
+    const fetchRemoteTags = async (force = false) => {
         if (!repoPath || fetchingTags) return;
         setFetchingTags(true);
         try {
-            const updated = await FetchTags(repoPath);
-            if (updated) setTags(updated);
-            log(t('branchtree.fetchedTags'));
+            const result = await FetchTags(repoPath, force);
+            if (result?.tags) setTags(result.tags);
+            const rejected = result?.rejected ?? [];
+            if (rejected.length > 0) {
+                setTagFetchConflicts(rejected);
+            } else {
+                log(t('branchtree.fetchedTags'));
+            }
         } catch (err) {
             toast.error(String(err));
         } finally {
@@ -702,9 +709,8 @@ export function BranchTreePanel() {
         return <div className="panel branch-tree-panel empty-hint">{t('branchtree.noRepoSelected')}</div>;
     }
 
-    // 这里的 error 仅指“分支数据加载失败”（refresh 的 catch）。操作失败
-    // （推送/合并/检出等）不再进这里，改走右上角 toast，避免整个分支
-    // 树被错误页顶掉。
+    // 面板级 error 仅用于“分支数据加载失败”（refresh 的 catch）。操作类
+    // 错误（推送/合并/检出等）走右上角 toast，避免整个分支树被错误页顶掉。
     if (error) {
         return (
             <div className="panel branch-tree-panel">
@@ -889,7 +895,7 @@ export function BranchTreePanel() {
                             disabled={fetchingTags}
                             onClick={(e) => {
                                 e.stopPropagation();
-                                void fetchRemoteTags();
+                                void fetchRemoteTags(false);
                             }}
                         >
                             ↓
@@ -932,7 +938,7 @@ export function BranchTreePanel() {
                     </ul>
                 )}
 
-                {/* 贮藏：仅当存在条目时显示（用户要求）。 */}
+                {/* 贮藏：仅当存在条目时显示。 */}
                 {stashes.length > 0 && (
                     <>
                         <div className="tree-row tree-group-header" onClick={() => toggleCollapse('stash')}>
@@ -1296,6 +1302,19 @@ export function BranchTreePanel() {
                         void pushTagTo(remote, name);
                     }}
                     onCancel={() => setPushTagRemote(null)}
+                />
+            )}
+
+            {tagFetchConflicts && (
+                <ConfirmDialog
+                    title={t('branchtree.tagConflictTitle')}
+                    message={t('branchtree.tagConflictMessage', {tags: tagFetchConflicts.join(', ')})}
+                    confirmLabel={t('branchtree.tagConflictOverwrite')}
+                    onConfirm={() => {
+                        setTagFetchConflicts(null);
+                        void fetchRemoteTags(true);
+                    }}
+                    onCancel={() => setTagFetchConflicts(null)}
                 />
             )}
 

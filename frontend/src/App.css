@@ -36,7 +36,7 @@
 
 /* ---------- 滚动条（跟随主题） ----------
    WebView2 是 Chromium：默认滚动条永远浅色，与深色主题冲突。
-   纵向滚动条按需求隐藏（滚轮/触摸滚动不受影响，仅去掉视觉条）；
+   纵向滚动条隐藏（滚轮/触摸滚动不受影响，仅去掉视觉条）；
    横向滚动条保留并用 CSS 变量驱动配色，两种主题自动切换。 */
 ::-webkit-scrollbar {
     width: 8px;
@@ -122,8 +122,8 @@
 }
 
 /* ---------- App shell layout (flexlayout container) ---------- */
-/* No text-align here: an old `text-align: center` (loading-screen era) used
-   to override .app-root's `left` via ID specificity and leaked down the whole
+/* No text-align here: a `text-align: center` on the root would override
+   .app-root's `left` via ID specificity and leak down the whole
    inheritance chain — e.g. commit-graph subjects centered inside their
    flex-grown spans. */
 #App {
@@ -145,7 +145,7 @@
 }
 
 /* ---------- Toast notifications (top-right stack) ---------- */
-/* 操作失败（push/pull/merge 等）不再顶掉面板内容，改为右上角浮动通知。
+/* 操作失败（push/pull/merge 等）以右上角浮动通知显示，不占用面板内容区。
    错误条需手动关闭（或 10s 超时 / 点击任意处关闭），正文可滚动以保留
    git 输出的完整 hint。 */
 .toast-host {
@@ -523,7 +523,7 @@ input {
     overflow: hidden;
 }
 
-/* Root-level clipping was removed (it cut off the output drawer), so each
+/* No root-level clipping (it would cut off the output drawer), so each
    shrinkable text span owns its ellipsis. */
 .sb-left > span {
     overflow: hidden;
@@ -590,7 +590,7 @@ input {
     overflow: hidden;
     text-overflow: ellipsis;
     /* Single line or the ellipsis never applies: a wrapped two-line
-       error message grew the capsule and the whole status bar. */
+       error message would grow the capsule and the whole status bar. */
     white-space: nowrap;
     min-width: 0;
     flex: 0 1 auto;
@@ -991,8 +991,8 @@ input {
     text-overflow: ellipsis;
 }
 
-/* Submodule tag: small pill right after the folder name, replaces the
-   old leading icon - the row now looks like a plain folder row. */
+/* Submodule tag: small pill right after the folder name, marks a
+   submodule without a leading icon, so the row looks like a plain folder row. */
 .submodule-tag {
     font-size: 0.7rem;
     color: var(--brand);
@@ -1035,14 +1035,13 @@ input {
    选择器必须是 .modal.file-history-modal（两个类），不能只写
    .file-history-modal：基类 .modal 自己也定义了 max-width/max-height
    （480px / 70vh），两条规则选择器特异度一样时谁生效看源码顺序——
-   .modal 的定义在文件里排在后面，会原样赢回 480px，之前只加宽度
-   覆盖但没提高特异度，实际渲染一直被钳制在 480px 附近（正方形即
-   由此而来）。两个类的选择器特异度更高，不管源码顺序都能稳定胜出。
+   .modal 的定义在文件里排在后面，会原样赢回 480px，弹窗被钳制在 480px
+   附近。两个类的选择器特异度更高，不管源码顺序都能稳定胜出。
    box-sizing:border-box 同样必须显式加：.modal 的 padding 默认会加在
    content-box 外侧，maximized 模式下 height:100vh + padding 会超出
-   视口，被 .modal-overlay 的居中布局顶得上下各溢出一截——底部按钮因此
-   贴着视口边缘，看起来像是"高度算错了"，其实是盒模型没设对。
-   高度不再单独用 vh 算：应用窗口偏方/偏窄时两个独立上限谁先顶到取决于
+   视口，被 .modal-overlay 的居中布局顶得上下各溢出一截，底部按钮会
+   贴着视口边缘。
+   高度不单独用 vh 算：应用窗口偏方/偏窄时两个独立上限谁先顶到取决于
    窗口比例，窄高窗口下会算出"比宽还高"的弹框。改用 aspect-ratio 从
    宽度推导高度，宽 > 高是结构性保证，与窗口形状无关；max-height 只在
    窗口本身很矮时兜底收缩。
@@ -1102,7 +1101,7 @@ input {
 
 /* 提交历史标签页：左侧提交列表 + 右侧该提交对此文件的差异，各自
    独立滚动，中间一条可拖拽的分割线（FileHistoryDialog 用内联样式设
-   两侧宽度，这里不再写死比例）。modal 本身已有固定高度（见上），
+   两侧宽度，这里不写死比例）。modal 本身已有固定高度（见上），
    flex:1 才能真正撑开。 */
 .file-history-split {
     display: flex;
@@ -1372,7 +1371,7 @@ input {
     list-style: none;
     margin: 0.4rem 0;
     padding: 0;
-    /* 面板内列表随面板伸展滚动，不再限制弹窗时代的高度。 */
+    /* 面板内列表随面板伸展滚动，不限制高度。 */
     flex: 1;
     min-height: 6rem;
     overflow-y: auto;
@@ -2236,7 +2235,7 @@ input {
 /* ---------- Clone wizard ---------- */
 .clone-wizard {
     /* One fixed box for all three steps: the panes' natural heights
-       differ wildly (step 2 can hold a long branch list), which made the
+       differ wildly (step 2 can hold a long branch list), which would make the
        dialog jump in size between steps. */
     width: 30rem;
 }
@@ -2812,8 +2811,7 @@ input {
 }
 
 /* 下拉锚定在 combobox 容器上，left/right 拉满 => 宽度永远与输入框一致。
-   原生 <datalist> 的弹层宽度由浏览器决定，CSS 无法干预，这是换成
-   自绘下拉的原因。 */
+   原生 <datalist> 的弹层宽度由浏览器决定，CSS 无法干预，这是使用自绘下拉的原因。 */
 .combobox-list {
     position: absolute;
     top: calc(100% + 2px);
@@ -2875,8 +2873,8 @@ input {
     /* 10px bottom clearance: the flexlayout splitter's drag hit-zone
        extends ~7px INTO both neighbouring panels, and the scrollbar is
        drawn flush against this container's bottom edge. Without the gap
-       the scrollbar sat entirely inside the splitter's hit zone - every
-       attempt to drag the scrollbar instead started a layout drag.
+       the scrollbar would sit entirely inside the splitter's hit zone - every
+       attempt to drag the scrollbar would instead start a layout drag.
        The gap also reads naturally as breathing room above the border. */
     margin-bottom: 10px;
 }
@@ -3046,8 +3044,8 @@ input {
 .file-list-header .file-name,
 .file-list .file-name {
     /* Fixed basis in rem (NOT em): the header renders at 0.7rem while rows
-       inherit 0.8rem, so an em-basis resolved differently in each and the
-       following columns misaligned by ~22px. rem is root-relative, so the
+       inherit 0.8rem, so an em-basis would resolve differently in each and
+       misalign the following columns. rem is root-relative, so the
        same value lands at the same pixel width in both. */
     flex: 0 0 12rem;
     font-weight: 500;
@@ -3256,7 +3254,7 @@ input {
 
 /* ---------- 内置冲突解决器 ---------- */
 /* 宽版 modal：左右两栏对照 + 底部操作行。cf-body 自滚动，
-   modal 本身不再滚动。 */
+   modal 本身不滚动。 */
 .cf-modal {
     width: min(920px, 92vw);
     max-height: 86vh;
@@ -3620,16 +3618,6 @@ input {
     min-width: 0;
     font-size: 0.8rem;
     padding: 0.2rem 0.5rem;
-}
-
-.commit-graph-filter-mode {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.75rem;
-    color: var(--text-dim, #888);
-    white-space: nowrap;
-    cursor: pointer;
 }
 
 .commit-graph-filter-clear {

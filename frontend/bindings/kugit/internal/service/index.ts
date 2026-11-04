@@ -13,6 +13,7 @@ export {
     CompareEntry,
     CredentialInfo,
     EnvironmentInfo,
+    FetchTagsResult,
     Heartbeat,
     HeartbeatResult,
     LocalBranchInfo,

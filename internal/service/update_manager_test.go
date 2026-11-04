@@ -43,9 +43,9 @@ func fakeInstaller(t *testing.T, dir, name string) string {
 	return p
 }
 
-// The reported bug: the persisted row says "ready" for a version the
-// running build already is. Recovery must wipe it and clean the cache
-// instead of re-confirming "ready" on every launch.
+// A persisted "ready" row for the version the running build already is
+// must be wiped on recovery, with the cache cleaned, rather than
+// re-confirmed as "ready" on every launch.
 func TestRecoverWipesReadyRowForInstalledTarget(t *testing.T) {
 	dir := isolateUpdateDir(t)
 	p := fakeInstaller(t, dir, "KuGit-setup-1.1.2.exe")
@@ -78,9 +78,8 @@ func TestRecoverWipesReadyRowForInstalledTarget(t *testing.T) {
 }
 
 // A row written by an older build (persisted Current differs from the
-// running version) is wiped on recovery. This check used to be dead code
-// because load() overwrote Current with the running version before
-// recover() ran.
+// running version) is wiped on recovery; this relies on load() keeping the
+// persisted Current for recover() to compare against.
 func TestRecoverWipesRowWrittenByOlderBuild(t *testing.T) {
 	dir := isolateUpdateDir(t)
 	p := fakeInstaller(t, dir, "KuGit-setup-1.1.2.exe")
@@ -121,7 +120,7 @@ func TestRecoverKeepsRowForNewerTarget(t *testing.T) {
 }
 
 // startDownload refuses to stage an installer that is not newer than the
-// running build — the direct source of the never-clearing ready badge.
+// running build, since it would leave a "ready" badge that never clears.
 func TestStartDownloadRejectsNonNewerTarget(t *testing.T) {
 	isolateUpdateDir(t)
 

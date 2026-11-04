@@ -18,7 +18,6 @@ import {AskProvider} from './state/askStore';
 import {useThemeStore} from './state/themeStore';
 import {useProgressStore, type ProgressEvent} from './state/progressStore';
 import {useOutputStore} from './state/outputStore';
-import {useLicenseStore} from './state/licenseStore';
 import {useTelemetryStore} from './state/telemetryStore';
 import {useUpdateStore} from './state/updateStore';
 
@@ -74,7 +73,7 @@ function MoonIcon() {
     );
 }
 
-// 分支徽章图标（Feather 风格 git-branch 线条 SVG，替代 🌿 emoji）
+// 分支徽章图标（Feather 风格 git-branch 线条 SVG）
 function GitBranchIcon() {
     return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -224,11 +223,6 @@ function App() {
             setEnv(info.gitFound ? {status: 'ready', info} : {status: 'missing', info});
         });
         return () => window.clearTimeout(timeout);
-    }, []);
-
-    // 启动时加载功能开关（当前为预览模式，全部可用）
-    useEffect(() => {
-        useLicenseStore.getState().load();
     }, []);
 
     // 启动时启动心跳：随机 instance_id + 60s 间隔 POST /heartbeat，

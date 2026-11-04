@@ -113,10 +113,7 @@
   },
   "about": {
     "title": "About KuGit",
-    "version": "Version {{version}}",
-    "tierPro": "Pro",
-    "tierCommunity": "Community Edition",
-    "tierPreview": "Community Edition (Preview — all features available)"
+    "version": "Version {{version}}"
   },
   "update": {
     "check": "Check for updates",
@@ -501,6 +498,9 @@
     "branchNamePlaceholder": "e.g. feature/login",
     "createBranchHint": "The new branch will be created from the current HEAD",
     "fetchTags": "Fetch remote tags",
+    "tagConflictTitle": "Tag Conflict",
+    "tagConflictMessage": "These local tags point to a different commit than the same-named tags on the remote and were left unchanged: {{tags}}. All other tags were fetched. Overwrite them with the remote versions? The commits the local tags used to point to are not lost, but the tags will point to the remote commits instead.",
+    "tagConflictOverwrite": "Overwrite with remote",
     "fetchedTags": "Fetched tags from remotes",
     "deleteRemoteTagMenu": "Delete remote tag…",
     "deleteRemoteTagPickTitle": "Delete tag {{tag}} from which remote?",
@@ -518,11 +518,10 @@
       "noCommits": "No commits"
     },
     "filter": {
-      "placeholder": "Search commits (subject / author / SHA)",
-      "authorOnlyTitle": "Match by author only",
-      "authorOnly": "Author only",
+      "placeholder": "Search commits (message / author / SHA / branch or tag)",
       "clear": "Clear",
-      "noMatch": "No commits matching \"{{query}}\" (only the loaded history is searched; scroll down to load more)"
+      "noMatch": "No commits matching \"{{query}}\"",
+      "searching": "Searching…"
     },
     "compare": {
       "baseChipTitle": "Compare base: right-click another commit to compare with it",
