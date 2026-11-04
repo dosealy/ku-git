@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.2.5",
+        "releasedAt": "2026-11-04T05:25:03Z",
+        "mandatory": false,
+        "releaseNotes": "feat: 匿名使用统计可在「帮助 → 关于」中关闭；官网增加源码入口与许可证说明；项目以 Apache-2.0 开源（GitHub: dosealy/ku-git）",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "cf7c2ea214675f622a595f66ffcef80372973e9d08d41f3b30c2cbcdd66a376f",
+            "sig": "DxycB58FdS7z9jA9SJPlORxliHlYq1/ChwB+paEhNhr2jM5IaGqfl4dQw7lQbtD6l67WL96SUBgSeIxoZTkMBg==",
+            "size": 6715159
+          }
+        ]
+      },
+      {
         "version": "1.2.4",
         "releasedAt": "2026-11-04T03:52:28Z",
         "mandatory": false,
