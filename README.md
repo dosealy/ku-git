@@ -2,7 +2,8 @@
 
 轻量级 Windows Git 桌面客户端。底层直接调用系统里的 `git`，行为与命令行一致，认证、SSH、hooks 和 `.gitconfig` 都沿用现有环境。
 
-官网与下载：https://kugit.sealy.club　·　源码：https://github.com/dosealy/ku-git
+- 官网与下载：[kugit.sealy.club](https://kugit.sealy.club)
+- 源码：[github.com/dosealy/ku-git](https://github.com/dosealy/ku-git)
 
 ## 功能
 
