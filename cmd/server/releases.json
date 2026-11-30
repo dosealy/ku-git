@@ -1,6 +1,22 @@
 {
     "stable": [
       {
+        "version": "1.2.6",
+        "releasedAt": "2026-11-30T11:54:29Z",
+        "mandatory": false,
+        "releaseNotes": "新增全屏单栏和双栏差异比较，支持同步滚动、变更连线、行内高亮和差异导航。可按 Git 补丁块暂存或取消暂存。支持直接比较两次提交或从共同祖先比较。贮藏预览并排显示文件列表和差异，涵盖未跟踪文件。",
+        "assets": [
+          {
+            "os": "windows",
+            "arch": "amd64",
+            "url": "",
+            "sha256": "72a46040509a118129b021888001d8ac7b8e4136ee4f2341c16e9ea1e88906cf",
+            "sig": "enqO1cSiq/rr0Ge17b9vJqc2dg5T6wqnTHiM6B7fpHhwn4iX9OAI2wfVcIrp6cuTvQAxTC+AlXFbeKl/cp0PAw==",
+            "size": 7670378
+          }
+        ]
+      },
+      {
         "version": "1.2.5",
         "releasedAt": "2026-11-04T05:25:03Z",
         "mandatory": false,
