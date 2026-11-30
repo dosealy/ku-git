@@ -123,6 +123,13 @@ export function AmendLastCommit(repoPath: string, message: string): $Cancellable
 }
 
 /**
+ * ApplyDiffHunk updates the index only if the displayed patch still matches.
+ */
+export function ApplyDiffHunk(repo: string, path: string, staged: boolean, id: string, index: number): $CancellablePromise<void> {
+    return $Call.ByID(959402717, repo, path, staged, id, index);
+}
+
+/**
  * ApplyUpdate re-verifies the previously-downloaded installer (sha256 +
  * Ed25519 signature, straight off disk) and schedules its silent install:
  * a detached helper polls this process until it exits, runs the NSIS
@@ -399,12 +406,8 @@ export function DiffFileAtCommit(repoPath: string, sha: string, path: string): $
     });
 }
 
-/**
- * DiffFileBetween returns the diff for one path between two commits,
- * backing the file pane of the compare-two-commits view.
- */
-export function DiffFileBetween(repoPath: string, sha1: string, sha2: string, path: string): $CancellablePromise<gitmodel$0.FileDiff | null> {
-    return $Call.ByID(1758856681, repoPath, sha1, sha2, path).then(($result: any) => {
+export function DiffFileBetween(repo: string, a: string, b: string, path: string, mode: string): $CancellablePromise<gitmodel$0.FileDiff | null> {
+    return $Call.ByID(1758856681, repo, a, b, path, mode).then(($result: any) => {
         return $$createType23($result);
     });
 }
@@ -467,6 +470,16 @@ export function FileHistory(repoPath: string, path: string): $CancellablePromise
 }
 
 /**
+ * FullDiffTexts reads both sides from one full-context patch so that Git's
+ * filters, index and revision selection match the compact preview.
+ */
+export function FullDiffTexts(repo: string, path: string, mode: string, a: string, b: string): $CancellablePromise<$models.DiffTexts> {
+    return $Call.ByID(54528076, repo, path, mode, a, b).then(($result: any) => {
+        return $$createType28($result);
+    });
+}
+
+/**
  * GenerateSSHKey 调 ssh-keygen 生成 ed25519 密钥对到 ~/.ssh/<name>。
  * comment 通常是邮箱；passphrase 可为空（空 = 无口令）。
  * 返回新公钥全文，方便直接复制。name 只允许安全字符。
@@ -481,7 +494,7 @@ export function GenerateSSHKey(name: string, comment: string, passphrase: string
  */
 export function GetMergeToolConfig(repoPath: string): $CancellablePromise<gitcli$0.MergeToolInfo> {
     return $Call.ByID(674917742, repoPath).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType29($result);
     });
 }
 
@@ -491,7 +504,7 @@ export function GetMergeToolConfig(repoPath: string): $CancellablePromise<gitcli
  */
 export function GetPlatformInfo(): $CancellablePromise<$models.PlatformInfo> {
     return $Call.ByID(2672439685).then(($result: any) => {
-        return $$createType29($result);
+        return $$createType30($result);
     });
 }
 
@@ -543,17 +556,13 @@ export function ListBranches(repoPath: string): $CancellablePromise<$models.Bran
  */
 export function ListCloneBranches(url: string): $CancellablePromise<$models.CloneBranchInfo | null> {
     return $Call.ByID(1296451723, url).then(($result: any) => {
-        return $$createType31($result);
+        return $$createType32($result);
     });
 }
 
-/**
- * ListCompareFiles returns the files changed between two commits
- * (`git diff --name-status sha1..sha2`), for the compare-two-commits view.
- */
-export function ListCompareFiles(repoPath: string, sha1: string, sha2: string): $CancellablePromise<$models.CompareEntry[]> {
-    return $Call.ByID(2237551384, repoPath, sha1, sha2).then(($result: any) => {
-        return $$createType33($result);
+export function ListCompareFiles(repo: string, a: string, b: string, mode: string): $CancellablePromise<$models.CompareEntry[]> {
+    return $Call.ByID(2237551384, repo, a, b, mode).then(($result: any) => {
+        return $$createType34($result);
     });
 }
 
@@ -562,7 +571,7 @@ export function ListCompareFiles(repoPath: string, sha1: string, sha2: string): 
  */
 export function ListCredentials(): $CancellablePromise<$models.CredentialInfo[]> {
     return $Call.ByID(835779200).then(($result: any) => {
-        return $$createType35($result);
+        return $$createType36($result);
     });
 }
 
@@ -575,7 +584,7 @@ export function ListCredentials(): $CancellablePromise<$models.CredentialInfo[]>
  */
 export function ListDirFiles(repoPath: string, relPath: string): $CancellablePromise<gitcli$0.DirFileEntry[]> {
     return $Call.ByID(27155960, repoPath, relPath).then(($result: any) => {
-        return $$createType37($result);
+        return $$createType38($result);
     });
 }
 
@@ -584,7 +593,7 @@ export function ListDirFiles(repoPath: string, relPath: string): $CancellablePro
  */
 export function ListGroups(): $CancellablePromise<appstate$0.Group[]> {
     return $Call.ByID(249762334).then(($result: any) => {
-        return $$createType38($result);
+        return $$createType39($result);
     });
 }
 
@@ -594,7 +603,7 @@ export function ListGroups(): $CancellablePromise<appstate$0.Group[]> {
  */
 export function ListRefDecorations(repoPath: string): $CancellablePromise<gitcli$0.Decoration[]> {
     return $Call.ByID(2036849782, repoPath).then(($result: any) => {
-        return $$createType40($result);
+        return $$createType41($result);
     });
 }
 
@@ -603,7 +612,7 @@ export function ListRefDecorations(repoPath: string): $CancellablePromise<gitcli
  */
 export function ListReflog(repoPath: string): $CancellablePromise<gitcli$0.ReflogEntry[]> {
     return $Call.ByID(3573144711, repoPath).then(($result: any) => {
-        return $$createType42($result);
+        return $$createType43($result);
     });
 }
 
@@ -613,7 +622,7 @@ export function ListReflog(repoPath: string): $CancellablePromise<gitcli$0.Reflo
  */
 export function ListRemoteTrackingBranches(repoPath: string): $CancellablePromise<string[]> {
     return $Call.ByID(3364035409, repoPath).then(($result: any) => {
-        return $$createType43($result);
+        return $$createType44($result);
     });
 }
 
@@ -633,7 +642,7 @@ export function ListRemotes(repoPath: string): $CancellablePromise<gitcli$0.Remo
  */
 export function ListRepos(): $CancellablePromise<$models.RepoSummary[]> {
     return $Call.ByID(4066331339).then(($result: any) => {
-        return $$createType44($result);
+        return $$createType45($result);
     });
 }
 
@@ -643,7 +652,7 @@ export function ListRepos(): $CancellablePromise<$models.RepoSummary[]> {
  */
 export function ListSSHKeys(): $CancellablePromise<$models.SSHKeyInfo[]> {
     return $Call.ByID(3678400704).then(($result: any) => {
-        return $$createType46($result);
+        return $$createType47($result);
     });
 }
 
@@ -652,7 +661,7 @@ export function ListSSHKeys(): $CancellablePromise<$models.SSHKeyInfo[]> {
  */
 export function ListStash(repoPath: string): $CancellablePromise<gitcli$0.StashEntry[]> {
     return $Call.ByID(4130273427, repoPath).then(($result: any) => {
-        return $$createType48($result);
+        return $$createType49($result);
     });
 }
 
@@ -672,7 +681,7 @@ export function ListTags(repoPath: string): $CancellablePromise<$models.TagInfo[
  */
 export function ListTreeEntries(repoPath: string, relPath: string): $CancellablePromise<gitcli$0.TreeEntry[]> {
     return $Call.ByID(2216462418, repoPath, relPath).then(($result: any) => {
-        return $$createType50($result);
+        return $$createType51($result);
     });
 }
 
@@ -681,7 +690,7 @@ export function ListTreeEntries(repoPath: string, relPath: string): $Cancellable
  */
 export function ListWorktrees(repoPath: string): $CancellablePromise<gitcli$0.Worktree[]> {
     return $Call.ByID(3430814620, repoPath).then(($result: any) => {
-        return $$createType52($result);
+        return $$createType53($result);
     });
 }
 
@@ -699,7 +708,7 @@ export function ListWorktrees(repoPath: string): $CancellablePromise<gitcli$0.Wo
  */
 export function LogTopology(repoPath: string, maxCount: number): $CancellablePromise<graph$0.Row[]> {
     return $Call.ByID(2732898885, repoPath, maxCount).then(($result: any) => {
-        return $$createType54($result);
+        return $$createType55($result);
     });
 }
 
@@ -761,7 +770,7 @@ export function OpenMergeTool(repoPath: string): $CancellablePromise<string> {
  */
 export function OpenRepository(path: string): $CancellablePromise<$models.RepoInfo | null> {
     return $Call.ByID(506836914, path).then(($result: any) => {
-        return $$createType56($result);
+        return $$createType57($result);
     });
 }
 
@@ -991,7 +1000,7 @@ export function SaveCredential(protocol: string, host: string, username: string,
  */
 export function SearchCommits(repoPath: string, query: string): $CancellablePromise<string[]> {
     return $Call.ByID(1682640420, repoPath, query).then(($result: any) => {
-        return $$createType43($result);
+        return $$createType44($result);
     });
 }
 
@@ -1005,7 +1014,7 @@ export function SearchCommits(repoPath: string, query: string): $CancellableProm
  */
 export function SendHeartbeat(payload: $models.Heartbeat): $CancellablePromise<$models.HeartbeatResult> {
     return $Call.ByID(3445947032, payload).then(($result: any) => {
-        return $$createType57($result);
+        return $$createType58($result);
     });
 }
 
@@ -1130,7 +1139,7 @@ export function StashPush(repoPath: string, message: string, includeUntracked: b
  */
 export function Status(repoPath: string): $CancellablePromise<gitmodel$0.StatusResult | null> {
     return $Call.ByID(2299862388, repoPath).then(($result: any) => {
-        return $$createType59($result);
+        return $$createType60($result);
     });
 }
 
@@ -1146,12 +1155,20 @@ export function SubmitAuthCredential(protocol: string, host: string, username: s
 }
 
 /**
+ * TelemetryDeviceID returns the persistent random ID for this user's installation.
+ * legacyID allows the client to retain its existing anonymous statistics identity.
+ */
+export function TelemetryDeviceID(legacyID: string): $CancellablePromise<string> {
+    return $Call.ByID(4087799922, legacyID);
+}
+
+/**
  * UndoLastOperation resets HEAD to HEAD@{1} (hard). Destructive; the
  * frontend must confirm. Returns the entry restored to.
  */
 export function UndoLastOperation(repoPath: string): $CancellablePromise<gitcli$0.ReflogEntry> {
     return $Call.ByID(3675487489, repoPath).then(($result: any) => {
-        return $$createType41($result);
+        return $$createType42($result);
     });
 }
 
@@ -1254,35 +1271,36 @@ const $$createType24 = $models.FetchTagsResult.createFrom;
 const $$createType25 = $Create.Nullable($$createType24);
 const $$createType26 = gitcli$0.FileHistoryEntry.createFrom;
 const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = gitcli$0.MergeToolInfo.createFrom;
-const $$createType29 = $models.PlatformInfo.createFrom;
-const $$createType30 = $models.CloneBranchInfo.createFrom;
-const $$createType31 = $Create.Nullable($$createType30);
-const $$createType32 = $models.CompareEntry.createFrom;
-const $$createType33 = $Create.Array($$createType32);
-const $$createType34 = gitcli$0.CredentialInfo.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = gitcli$0.DirFileEntry.createFrom;
-const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = $Create.Array($$createType2);
-const $$createType39 = gitcli$0.Decoration.createFrom;
-const $$createType40 = $Create.Array($$createType39);
-const $$createType41 = gitcli$0.ReflogEntry.createFrom;
-const $$createType42 = $Create.Array($$createType41);
-const $$createType43 = $Create.Array($Create.Any);
-const $$createType44 = $Create.Array($$createType0);
-const $$createType45 = $models.SSHKeyInfo.createFrom;
-const $$createType46 = $Create.Array($$createType45);
-const $$createType47 = gitcli$0.StashEntry.createFrom;
-const $$createType48 = $Create.Array($$createType47);
-const $$createType49 = gitcli$0.TreeEntry.createFrom;
-const $$createType50 = $Create.Array($$createType49);
-const $$createType51 = gitcli$0.Worktree.createFrom;
-const $$createType52 = $Create.Array($$createType51);
-const $$createType53 = graph$0.Row.createFrom;
-const $$createType54 = $Create.Array($$createType53);
-const $$createType55 = $models.RepoInfo.createFrom;
-const $$createType56 = $Create.Nullable($$createType55);
-const $$createType57 = $models.HeartbeatResult.createFrom;
-const $$createType58 = gitmodel$0.StatusResult.createFrom;
-const $$createType59 = $Create.Nullable($$createType58);
+const $$createType28 = $models.DiffTexts.createFrom;
+const $$createType29 = gitcli$0.MergeToolInfo.createFrom;
+const $$createType30 = $models.PlatformInfo.createFrom;
+const $$createType31 = $models.CloneBranchInfo.createFrom;
+const $$createType32 = $Create.Nullable($$createType31);
+const $$createType33 = $models.CompareEntry.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = gitcli$0.CredentialInfo.createFrom;
+const $$createType36 = $Create.Array($$createType35);
+const $$createType37 = gitcli$0.DirFileEntry.createFrom;
+const $$createType38 = $Create.Array($$createType37);
+const $$createType39 = $Create.Array($$createType2);
+const $$createType40 = gitcli$0.Decoration.createFrom;
+const $$createType41 = $Create.Array($$createType40);
+const $$createType42 = gitcli$0.ReflogEntry.createFrom;
+const $$createType43 = $Create.Array($$createType42);
+const $$createType44 = $Create.Array($Create.Any);
+const $$createType45 = $Create.Array($$createType0);
+const $$createType46 = $models.SSHKeyInfo.createFrom;
+const $$createType47 = $Create.Array($$createType46);
+const $$createType48 = gitcli$0.StashEntry.createFrom;
+const $$createType49 = $Create.Array($$createType48);
+const $$createType50 = gitcli$0.TreeEntry.createFrom;
+const $$createType51 = $Create.Array($$createType50);
+const $$createType52 = gitcli$0.Worktree.createFrom;
+const $$createType53 = $Create.Array($$createType52);
+const $$createType54 = graph$0.Row.createFrom;
+const $$createType55 = $Create.Array($$createType54);
+const $$createType56 = $models.RepoInfo.createFrom;
+const $$createType57 = $Create.Nullable($$createType56);
+const $$createType58 = $models.HeartbeatResult.createFrom;
+const $$createType59 = gitmodel$0.StatusResult.createFrom;
+const $$createType60 = $Create.Nullable($$createType59);

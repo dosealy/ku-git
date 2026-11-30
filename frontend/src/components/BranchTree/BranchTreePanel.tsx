@@ -1,3 +1,4 @@
+import {CompareView} from '../DiffView/CompareView';
 import {useEffect, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
@@ -143,6 +144,7 @@ export function BranchTreePanel() {
     const [tags, setTags] = useState<service.TagInfo[] | null>(null);
     // 贮藏（stash）：有条目才显示分组。
     const [stashes, setStashes] = useState<gitcli.StashEntry[]>([]);
+    const [preview, setPreview] = useState<{repo:string;sha:string} | null>(null);
     const [stashMenu, setStashMenu] = useState<{x: number; y: number; index: number} | null>(null);
     const [tagMenu, setTagMenu] = useState<{x: number; y: number; tag: string} | null>(null);
     const [creatingTag, setCreatingTag] = useState(false);
@@ -950,7 +952,8 @@ export function BranchTreePanel() {
                             <ul className="tree-children">
                                 {stashes.map((s) => (
                                     <li
-                                        key={s.index}
+                                        key={s.sha + s.index}
+                                        onDoubleClick={() => repoPath && setPreview({repo:repoPath,sha:s.sha})}
                                         className="tree-row branch-row"
                                         onContextMenu={(e) => {
                                             e.preventDefault();
@@ -1085,6 +1088,9 @@ export function BranchTreePanel() {
                 />
             )}
 
+            {preview && preview.repo === repoPath && <div className="modal-overlay"><div className="modal file-history-modal">
+                <CompareView sha1={preview.sha} sha2={preview.sha} stash close={() => setPreview(null)} />
+            </div></div>}
             {stashMenu && (
                 <ContextMenu
                     x={stashMenu.x}

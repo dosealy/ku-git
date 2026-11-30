@@ -9,7 +9,7 @@ Tiny Go HTTP service that powers two jobs for the KuGit desktop client:
    process.
 2. **Usage telemetry** — clients POST `/heartbeat` every 60 seconds with
    a random `instance_id` (no PII, generated client-side and stored in
-   localStorage). The server counts unique instances in windows
+   `%LOCALAPPDATA%\KuGit\device-id`). The server counts unique instances in windows
    (online / 24h DAU / 7d WAU / total) and exposes them via
    `GET /stats`.
 

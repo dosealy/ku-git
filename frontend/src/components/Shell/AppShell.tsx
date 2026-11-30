@@ -54,7 +54,7 @@ function factory(node: TabNode) {
             case 'fileBrowser':
                 return wrap(label, <FileBrowserPanel />);
             case 'diff':
-                return wrap(label, <DiffViewContainer />);
+                return wrap(label, <DiffViewContainer node={node}/>);
             case 'graph':
                 return wrap(label, <CommitGraphView />);
             case 'commitDetail':

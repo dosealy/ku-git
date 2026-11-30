@@ -4,7 +4,7 @@ import type * as gitcli from '../../../bindings/kugit/internal/gitcli/models';
 import type * as gitmodel from '../../../bindings/kugit/internal/gitmodel/models';
 import {Blame, DiffFileAtCommit, FileHistory} from '../../../bindings/kugit/internal/service/reposervice';
 import {formatError} from '../../i18n/formatError';
-import {DiffView} from '../DiffView/DiffView';
+import {DiffFullscreenContext, DiffView} from '../DiffView/DiffView';
 import {highlightMatches, LineFindBox, useLineFind} from '../Shell/LineFind';
 
 // 分割线可拖动范围：太窄看不清提交列表，太宽挤没差异区。
@@ -103,11 +103,13 @@ export function FileHistoryDialog({repoPath, path, onClose, initialTab}: Props) 
             setCommitDiff(null);
             return;
         }
+        let active = true;
         setDiffLoading(true);
         DiffFileAtCommit(repoPath, selectedSha, path)
-            .then((d) => setCommitDiff(d ?? null))
-            .catch(() => setCommitDiff(null))
-            .finally(() => setDiffLoading(false));
+            .then((d) => active && setCommitDiff(d ?? null))
+            .catch(() => active && setCommitDiff(null))
+            .finally(() => active && setDiffLoading(false));
+        return () => {active=false;};
     }, [repoPath, selectedSha, path]);
 
     useEffect(() => {
@@ -179,7 +181,7 @@ export function FileHistoryDialog({repoPath, path, onClose, initialTab}: Props) 
                             onMouseDown={onResizerMouseDown}
                         />
                         <div className="file-history-diff">
-                            <DiffView diff={commitDiff} loading={diffLoading} embedded />
+                            <DiffFullscreenContext.Provider value={maximized}><DiffView diff={commitDiff} loading={diffLoading} source={selectedSha ? {repo:repoPath,mode:"commit",b:selectedSha} : undefined} embedded /></DiffFullscreenContext.Provider>
                         </div>
                     </div>
                 )}

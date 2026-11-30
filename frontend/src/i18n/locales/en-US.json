@@ -1,4 +1,25 @@
 {
+  "split": {
+    "source": "Diff source",
+    "fullscreen": "Full-screen diff",
+    "mode": "Comparison view",
+    "single": "Unified",
+    "double": "Side by side",
+    "previous": "Previous",
+    "next": "Next",
+    "fold": "Fold unchanged lines",
+    "trim": "Ignore leading/trailing whitespace",
+    "count": "{{count}} differences",
+    "index": "Index",
+    "worktree": "Working tree",
+    "empty": "Empty file",
+    "parent": "Parent revision",
+    "base": "Merge base",
+    "hunk": "Git hunk",
+    "large": "File exceeds the side-by-side preview limit. Use the panel preview.",
+    "encoding": "Side-by-side comparison requires UTF-8 text.",
+    "noText": "No text changes to compare. Refresh the file."
+  },
   "app": {
     "name": "KuGit",
     "tagline": "A faster, lighter, friendlier Git client",
@@ -607,7 +628,19 @@
       "noChanges": "No changes"
     }
   },
+  "review": {
+    "blockMode": "Hunk actions",
+    "fullHunk": "Hunk actions show the complete Git hunk",
+    "fromBase": "Changes in B since divergence",
+    "stash": "Stash preview",
+    "untracked": "Untracked",
+    "stage": "Stage hunk",
+    "unstage": "Unstage hunk",
+    "staged": "Staged",
+    "unstaged": "Unstaged"
+},
   "diff": {
+    "stale": "File changed. Review the refreshed diff and retry.",
     "status": {
       "added": "Added",
       "deleted": "Deleted",

@@ -30,7 +30,8 @@ type Hunk struct {
 
 // FileDiff is the parsed result of a `git diff` invocation scoped to one path.
 type FileDiff struct {
-	Path   string `json:"path"`
-	Binary bool   `json:"binary"`
-	Hunks  []Hunk `json:"hunks"`
+	PatchID string `json:"patchId,omitempty"`
+	Path    string `json:"path"`
+	Binary  bool   `json:"binary"`
+	Hunks   []Hunk `json:"hunks"`
 }

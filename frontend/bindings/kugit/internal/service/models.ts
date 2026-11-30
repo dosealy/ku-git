@@ -166,6 +166,31 @@ export const CredentialInfo = gitcli$0.CredentialInfo;
  */
 export type CredentialInfo = gitcli$0.CredentialInfo;
 
+export class DiffTexts {
+    "original": string;
+    "modified": string;
+
+    /** Creates a new DiffTexts instance. */
+    constructor($$source: Partial<DiffTexts> = {}) {
+        if (!("original" in $$source)) {
+            this["original"] = "";
+        }
+        if (!("modified" in $$source)) {
+            this["modified"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DiffTexts instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DiffTexts {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DiffTexts($$parsedSource as Partial<DiffTexts>);
+    }
+}
+
 /**
  * EnvironmentInfo reports whether the system git binary was found and its
  * version, so the frontend can decide between showing the app or a blocking

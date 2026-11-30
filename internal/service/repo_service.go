@@ -566,17 +566,54 @@ func (s *RepoService) ListDirFiles(repoPath string, relPath string) ([]gitcli.Di
 // DiffFile returns the line-level diff for a single path: working tree vs
 // index when staged is false, index vs HEAD when staged is true.
 func (s *RepoService) DiffFile(repoPath, path string, staged bool) (*gitmodel.FileDiff, error) {
-	args := []string{"diff", "--no-color", "-U3"}
-	if staged {
-		args = append(args, "--cached")
-	}
-	args = append(args, "--", path)
-
-	res, err := s.runner.Run(context.Background(), repoPath, args...)
+	raw, err := s.workingPatch(repoPath, path, staged, "-U3")
 	if err != nil {
 		return nil, err
 	}
-	return gitcli.ParseDiff(path, res.Stdout), nil
+	d := gitcli.ParseDiff(path, raw)
+	if len(d.Hunks) > 0 && !strings.Contains(string(raw), "\ndiff --git ") && !strings.Contains(string(raw), "\nold mode ") {
+		d.PatchID = fmt.Sprintf("%x", sha256.Sum256(raw))
+	}
+	return d, nil
+}
+func (s *RepoService) workingPatch(repo, path string, staged bool, contextArg string) ([]byte, error) {
+	if path == "" {
+		return nil, errors.New("missing path")
+	}
+	args := []string{"--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", contextArg}
+	if staged {
+		args = append(args, "--cached")
+	}
+	res, err := s.runner.Run(context.Background(), repo, append(args, "--", path)...)
+	if err != nil {
+		return nil, err
+	}
+	return res.Stdout, nil
+}
+
+// ApplyDiffHunk updates the index only if the displayed patch still matches.
+func (s *RepoService) ApplyDiffHunk(repo, path string, staged bool, id string, index int) error {
+	raw, err := s.workingPatch(repo, path, staged, "-U3")
+	if err != nil {
+		return err
+	}
+	if fmt.Sprintf("%x", sha256.Sum256(raw)) != id {
+		return i18n.New("diff.stale")
+	}
+	parts := strings.Split(string(raw), "\n@@ ")
+	if index < 0 || index >= len(parts)-1 || strings.Contains(string(raw), "\ndiff --git ") || strings.Contains(string(raw), "\nold mode ") {
+		return errors.New("invalid hunk")
+	}
+	patch := parts[0] + "\n@@ " + parts[index+1]
+	if index+2 < len(parts) {
+		patch += "\n"
+	}
+	args := []string{"apply", "--cached", "--whitespace=nowarn"}
+	if staged {
+		args = append(args, "--reverse")
+	}
+	_, err = s.runner.RunAsUserWithStdin(context.Background(), repo, []byte(patch), args...)
+	return err
 }
 
 // DiffFileAtCommit returns the diff for a single path at a specific commit
@@ -584,11 +621,11 @@ func (s *RepoService) DiffFile(repoPath, path string, staged bool) (*gitmodel.Fi
 // `git show <sha> --no-color -U3 -- <path>`). Used by the commit-detail
 // panel to let users click a file and see what that commit did to it.
 func (s *RepoService) DiffFileAtCommit(repoPath, sha, path string) (*gitmodel.FileDiff, error) {
-	res, err := s.runner.Run(context.Background(), repoPath, "show", sha, "--no-color", "-U3", "--", path)
+	raw, err := s.commitPatch(repoPath, sha, path, "-U3")
 	if err != nil {
 		return nil, err
 	}
-	return gitcli.ParseDiff(path, res.Stdout), nil
+	return gitcli.ParseDiff(path, raw), nil
 }
 
 // CompareEntry is one file in a two-commit comparison.
@@ -597,36 +634,79 @@ type CompareEntry struct {
 	Status string `json:"status"` // A=added, M=modified, D=deleted, R100=renamed
 }
 
-// ListCompareFiles returns the files changed between two commits
-// (`git diff --name-status sha1..sha2`), for the compare-two-commits view.
-func (s *RepoService) ListCompareFiles(repoPath, sha1, sha2 string) ([]CompareEntry, error) {
-	res, err := s.runner.Run(context.Background(), repoPath,
-		"diff", "--no-color", "--name-status", sha1+"..."+sha2)
+func (s *RepoService) review(repo, a, b, mode string, opts []string, path string) ([]byte, error) {
+	for _, sha := range []string{a, b} {
+		if (len(sha) != 40 && len(sha) != 64) || strings.Trim(sha, "0123456789abcdefABCDEF") != "" {
+			return nil, errors.New("invalid commit ID")
+		}
+	}
+	cmd := "diff"
+	refs := []string{a, b}
+	switch mode {
+	case "direct":
+	case "base":
+		refs = []string{a + "..." + b}
+	case "stash":
+		refs = []string{b + "^1", b}
+	case "untracked":
+		cmd = "diff-tree"
+		refs = []string{"--root", "--no-commit-id", "-r", b + "^3"}
+	default:
+		return nil, errors.New("invalid comparison mode")
+	}
+	args := append([]string{"--literal-pathspecs", cmd, "--no-renames"}, opts...)
+	args = append(args, refs...)
+	args = append(args, "--")
+	if path != "" {
+		args = append(args, path)
+	}
+	res, err := s.runner.Run(context.Background(), repo, args...)
 	if err != nil {
 		return nil, err
 	}
+	return res.Stdout, nil
+}
+
+func (s *RepoService) ListCompareFiles(repo, a, b, mode string) ([]CompareEntry, error) {
 	entries := []CompareEntry{}
-	for _, line := range strings.Split(strings.TrimRight(string(res.Stdout), "\n"), "\n") {
-		if line == "" {
-			continue
+	list := func(m string) error {
+		raw, err := s.review(repo, a, b, m, []string{"--name-status", "-z"}, "")
+		if err != nil {
+			return err
 		}
-		f := strings.SplitN(line, "\t", 3)
-		if len(f) >= 2 {
-			entries = append(entries, CompareEntry{Status: f[0], Path: f[len(f)-1]})
+		fields := strings.Split(string(raw), "\x00")
+		for i := 0; i+1 < len(fields); i += 2 {
+			status := fields[i]
+			if m == "untracked" {
+				status = "?"
+			}
+			entries = append(entries, CompareEntry{Status: status, Path: fields[i+1]})
+		}
+		return nil
+	}
+	if err := list(mode); err != nil {
+		return nil, err
+	}
+	if mode == "stash" {
+		res, err := s.runner.Run(context.Background(), repo, "rev-list", "--parents", "-1", b)
+		if err != nil {
+			return nil, err
+		}
+		if len(strings.Fields(string(res.Stdout))) == 4 {
+			if err := list("untracked"); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return entries, nil
 }
 
-// DiffFileBetween returns the diff for one path between two commits,
-// backing the file pane of the compare-two-commits view.
-func (s *RepoService) DiffFileBetween(repoPath, sha1, sha2, path string) (*gitmodel.FileDiff, error) {
-	res, err := s.runner.Run(context.Background(), repoPath,
-		"diff", "--no-color", "-U3", sha1+"..."+sha2, "--", path)
+func (s *RepoService) DiffFileBetween(repo, a, b, path, mode string) (*gitmodel.FileDiff, error) {
+	raw, err := s.review(repo, a, b, mode, []string{"--no-color", "--no-ext-diff", "--no-textconv", "-p", "-U3"}, path)
 	if err != nil {
 		return nil, err
 	}
-	return gitcli.ParseDiff(path, res.Stdout), nil
+	return gitcli.ParseDiff(path, raw), nil
 }
 
 // --- Multi-repo list (groups + registered repos) ---

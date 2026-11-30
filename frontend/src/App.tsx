@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react';
 import './App.css';
 import {useTranslation} from 'react-i18next';
 import i18n from './i18n';
-import {CheckEnvironment, CurrentVersion, GetPlatformInfo, UpdateBaseURL, WatchRepo} from '../bindings/kugit/internal/service/reposervice';
+import {CheckEnvironment, CurrentVersion, GetPlatformInfo, TelemetryDeviceID, UpdateBaseURL, WatchRepo} from '../bindings/kugit/internal/service/reposervice';
 import {Events} from '@wailsio/runtime';
 import type * as service from '../bindings/kugit/internal/service/models';
 import {AppShell} from './components/Shell/AppShell';
@@ -231,13 +231,16 @@ function App() {
         let cancelled = false;
         (async () => {
             try {
-                const [baseURL, version, platform] = await Promise.all([
+                let legacyID = '';
+                try { legacyID = localStorage.getItem('kugit.instance-id') ?? ''; } catch { /* Storage may be unavailable. */ }
+                const [baseURL, version, platform, deviceID] = await Promise.all([
                     UpdateBaseURL(),
                     CurrentVersion(),
                     GetPlatformInfo(),
+                    TelemetryDeviceID(legacyID),
                 ]);
                 if (cancelled) return;
-                useTelemetryStore.getState().start(baseURL, version, platform.os, platform.arch);
+                useTelemetryStore.getState().start(baseURL, version, platform.os, platform.arch, deviceID);
             } catch {
                 // 静默：环境检测失败时心跳毫无意义
             }

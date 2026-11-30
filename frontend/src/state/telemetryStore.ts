@@ -4,43 +4,8 @@ import {create} from 'zustand';
 // 不上传任何仓库路径、用户名、邮箱。统计默认开启，用户可在「关于」里关闭；
 // 关闭后不再发送心跳。
 
-const STORAGE_KEY = 'kugit.instance-id';
 const ENABLED_KEY = 'kugit.telemetry-enabled';
 const HEARTBEAT_INTERVAL_MS = 60_000;
-
-function randomUUID(): string {
-    // 优先用 crypto.randomUUID（Electron / 现代浏览器自带）
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-        return crypto.randomUUID();
-    }
-    // fallback：36 字符的伪 UUID（不要求密码学强度，只是去标识）
-    const bytes = new Uint8Array(16);
-    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-        crypto.getRandomValues(bytes);
-    } else {
-        for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
-    }
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const h = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-}
-
-function loadOrCreateInstanceID(): string {
-    try {
-        const existing = localStorage.getItem(STORAGE_KEY);
-        if (existing && existing.length >= 16) return existing;
-    } catch {
-        // localStorage 在严格隐私模式下可能抛错；继续走 fallback
-    }
-    const fresh = randomUUID();
-    try {
-        localStorage.setItem(STORAGE_KEY, fresh);
-    } catch {
-        // 同样吞掉
-    }
-    return fresh;
-}
 
 function loadEnabled(): boolean {
     try {
@@ -55,6 +20,7 @@ interface TelemetryParams {
     version: string;
     os: string;
     arch: string;
+    instanceId: string;
 }
 
 interface TelemetryState {
@@ -62,7 +28,7 @@ interface TelemetryState {
     started: boolean;
     /** 用户是否允许发送匿名使用统计。 */
     enabled: boolean;
-    start: (baseURL: string, version: string, os: string, arch: string) => void;
+    start: (baseURL: string, version: string, os: string, arch: string, instanceId: string) => void;
     stop: () => void;
     /** 开关统计：关闭立即停止心跳，开启则用上次 start 的参数重新开始。 */
     setEnabled: (enabled: boolean) => void;
@@ -99,14 +65,13 @@ async function sendHeartbeat(
 }
 
 export const useTelemetryStore = create<TelemetryState>((set, get) => ({
-    instanceId: loadOrCreateInstanceID(),
+    instanceId: '',
     started: false,
     enabled: loadEnabled(),
-    start: (baseURL, version, os, arch) => {
-        lastParams = {baseURL, version, os, arch};
+    start: (baseURL, version, os, arch, instanceId) => {
+        lastParams = {baseURL, version, os, arch, instanceId};
         if (get().started || !get().enabled) return;
-        set({started: true});
-        const {instanceId} = get();
+        set({started: true, instanceId});
         // 启动时立刻打一发
         void sendHeartbeat(baseURL, instanceId, version, os, arch);
         timer = setInterval(() => {
@@ -130,7 +95,7 @@ export const useTelemetryStore = create<TelemetryState>((set, get) => ({
         if (!enabled) {
             get().stop();
         } else if (lastParams) {
-            get().start(lastParams.baseURL, lastParams.version, lastParams.os, lastParams.arch);
+            get().start(lastParams.baseURL, lastParams.version, lastParams.os, lastParams.arch, lastParams.instanceId);
         }
     },
 }));

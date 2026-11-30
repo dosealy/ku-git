@@ -206,3 +206,29 @@ export const DiscardIcon = (p: IconProps) => (
         <path d="M5 10.5L8 13L11 10.5" />
     </svg>
 );
+
+export const WorkingCopyIcon = (p: IconProps) => (
+    <svg {...svgProps(p)}>
+        <path d="M8 2H3v12h9v-3M7 10l.5-2.5L12 3l1.8 1.8-4.5 4.5z"/>
+    </svg>
+);
+
+export const StagedCopyIcon = (p: IconProps) => (
+    <svg {...svgProps(p)}>
+        <path d="M2 9l2-5h2m5 0h1l2 5v4H2zM2 9h3l1 2h4l1-2h3M7 5l1.5 1.5L12 2"/>
+    </svg>
+);
+
+export const UnifiedDiffIcon = (p: IconProps) => (
+    <svg {...svgProps(p)}>
+        <rect x="1.5" y="2" width="13" height="12" rx="1.5"/>
+        <path d="M4.5 6h7M4.5 10h5"/>
+    </svg>
+);
+
+export const SplitDiffIcon = (p: IconProps) => (
+    <svg {...svgProps(p)}>
+        <rect x="1.5" y="2" width="13" height="12" rx="1.5"/>
+        <path d="M8 2v12"/>
+    </svg>
+);

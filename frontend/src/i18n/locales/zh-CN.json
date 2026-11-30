@@ -1,4 +1,25 @@
 {
+  "split": {
+    "source": "差异来源",
+    "fullscreen": "全屏查看差异",
+    "mode": "比较视图",
+    "single": "单栏",
+    "double": "双栏",
+    "previous": "上一处",
+    "next": "下一处",
+    "fold": "折叠未修改行",
+    "trim": "忽略行首行尾空白",
+    "count": "{{count}} 处差异",
+    "index": "暂存区",
+    "worktree": "工作区",
+    "empty": "空文件",
+    "parent": "父版本",
+    "base": "共同祖先",
+    "hunk": "Git 补丁块",
+    "large": "文件超过双栏预览的大小限制，请使用面板预览。",
+    "encoding": "双栏比较支持 UTF-8 文本。",
+    "noText": "没有可比较的文本变更，请刷新文件。"
+  },
   "app": {
     "name": "KuGit",
     "tagline": "更快、更轻、更顺手的 Git 客户端",
@@ -607,7 +628,19 @@
       "noChanges": "无改动"
     }
   },
+  "review": {
+    "blockMode": "按块操作",
+    "fullHunk": "按块操作时显示完整的 Git 补丁块",
+    "fromBase": "查看 B 自分叉以来的改动",
+    "stash": "贮藏预览",
+    "untracked": "未跟踪",
+    "stage": "暂存此块",
+    "unstage": "取消暂存此块",
+    "staged": "已暂存",
+    "unstaged": "未暂存"
+},
   "diff": {
+    "stale": "文件已改变，请查看刷新后的差异再试。",
     "status": {
       "added": "新增",
       "deleted": "删除",

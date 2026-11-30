@@ -1,4 +1,4 @@
-// 词级 diff：把一对删除/新增行按空白分词后做 LCS 对齐，
+// 词级 diff：把一对删除/新增行按标识符、标点和空白分词后做 LCS 对齐，
 // 标记哪些词是真正新增/删除的（其余为公共上下文词）。
 
 export interface WordToken {
@@ -8,7 +8,7 @@ export interface WordToken {
 
 // 分词：保留空白本身作为 token，保证拼接后与原文完全一致。
 function tokenize(line: string): string[] {
-    return line.split(/(\s+)/).filter((t) => t !== '');
+    return line.match(/[\p{L}\p{N}\p{M}_$]+|\s+|[^\s]/gu) ?? [];
 }
 
 // 用 LCS 把两行对齐，同时输出两侧的 changed 标记。

@@ -1,0 +1,37 @@
+.diff-dock-maximized { height:100%; display:flex; flex-direction:column; min-height:0; }
+.split-viewer { container-type:inline-size; display:flex; flex-direction:column; flex:1; min-height:0; color:var(--text); background:var(--surface-editor); }
+.file-history-diff:has(> .split-viewer) { display:flex; flex-direction:column; }
+.split-labels { display:flex; align-items:center; gap:10px; padding:8px 14px; border-bottom:1px solid var(--border); background:var(--surface); }
+.diff-file-bar.with-navigation { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
+.with-navigation .diff-file-actions { justify-self:end; }
+.split-tools { display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; font-size:12px; }
+@container (max-width: 900px) {
+    .diff-file-bar.with-navigation { grid-template-columns:minmax(0,1fr) auto; }
+    .with-navigation .diff-file-actions { grid-column:2; grid-row:1; }
+    .with-navigation .split-tools { grid-column:1 / -1; grid-row:2; }
+}
+.split-tools label { display:inline-flex; align-items:center; gap:4px; }
+.split-labels { padding:0; gap:0; }
+.split-labels span { box-sizing:border-box; width:50%; padding:5px 12px; font:12px monospace; }
+.split-body { flex:1; min-height:0; position:relative; }
+.split-editor,.split-status { position:absolute; inset:0; }
+.split-status { padding:1em; background:var(--surface-editor); }
+.split-connectors { position:absolute; top:0; height:100%; pointer-events:none; background:var(--surface-muted); }
+.split-connectors path { stroke-width:1px; }
+.split-connectors .added { fill:#52ae6540; stroke:#52ae6599; }
+.split-connectors .deleted { fill:#dc686640; stroke:#dc686699; }
+.split-connectors .changed { fill:#5791cb40; stroke:#5791cb99; }
+
+.hunk-frame-layer { position:absolute; inset:0 16px 0 1px; overflow:hidden; pointer-events:none; }
+.editor-hunk-frame { position:absolute; left:0; right:0; }
+.editor-hunk-frame .hunk-apply { position:absolute; top:-1px; right:-1px; pointer-events:auto; }
+
+.split-editor .find-widget.visible { anchor-name:--kugit-find-widget; }
+.split-editor .editor:has(.find-widget.visible :is([role="button"],[role="checkbox"]):is(:hover,:focus-visible))
+    > .context-view:has(> .workbench-hover-container) {
+    top:40px !important;
+    top:calc(anchor(--kugit-find-widget bottom) + 4px) !important;
+    pointer-events:none;
+}
+.split-editor .editor:has(.find-widget.visible :is([role="button"],[role="checkbox"]):is(:hover,:focus-visible))
+    > .context-view .workbench-hover-pointer { display:none; }

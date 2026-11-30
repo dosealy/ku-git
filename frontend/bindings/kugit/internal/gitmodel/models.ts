@@ -145,6 +145,7 @@ export enum DiffLineType {
  * FileDiff is the parsed result of a `git diff` invocation scoped to one path.
  */
 export class FileDiff {
+    "patchId"?: string;
     "path": string;
     "binary": boolean;
     "hunks": Hunk[];
@@ -168,10 +169,10 @@ export class FileDiff {
      * Creates a new FileDiff instance from a string or object.
      */
     static createFrom($$source: any = {}): FileDiff {
-        const $$createField2_0 = $$createType5;
+        const $$createField3_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hunks" in $$parsedSource) {
-            $$parsedSource["hunks"] = $$createField2_0($$parsedSource["hunks"]);
+            $$parsedSource["hunks"] = $$createField3_0($$parsedSource["hunks"]);
         }
         return new FileDiff($$parsedSource as Partial<FileDiff>);
     }

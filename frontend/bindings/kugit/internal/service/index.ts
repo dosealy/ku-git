@@ -12,6 +12,7 @@ export {
     CloneBranchInfo,
     CompareEntry,
     CredentialInfo,
+    DiffTexts,
     EnvironmentInfo,
     FetchTagsResult,
     Heartbeat,
